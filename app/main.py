@@ -37,7 +37,15 @@ from theme import DARK, LIGHT, apply_theme as theme_apply, set_dark_title_bar
 from widgets import BrandMark, LogPanel, NavItem, StatusChip, copy_to_clipboard, label, make_button
 
 
+ICON_ICO = Path(__file__).resolve().parent / "icon.ico"
+
+
 def make_app_icon() -> QIcon:
+    # 优先用仓库里的 ico：多尺寸，任务栏/标题栏/Alt-Tab 都比临时画的清晰
+    if ICON_ICO.exists():
+        ico = QIcon(str(ICON_ICO))
+        if not ico.isNull():
+            return ico
     pix = QPixmap(64, 64)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
@@ -56,6 +64,18 @@ def make_app_icon() -> QIcon:
     p.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, "L")
     p.end()
     return QIcon(pix)
+
+
+def set_taskbar_identity():
+    """让 Windows 任务栏按自己的 AppUserModelID 分组，而不是显示 pythonw 的图标。"""
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "wjhux.lerobot.toolkit.gui"
+        )
+    except Exception:
+        pass
 
 
 class MainWindow(QMainWindow):
@@ -356,6 +376,7 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
+    set_taskbar_identity()
     QApplication.setApplicationName("LeRobot 工具箱")
     QApplication.setOrganizationName("lerobot-toolkit")
     # QtWebEngine（应用内网页）要求共享 OpenGL 上下文，必须在 QApplication 之前设置
