@@ -23,9 +23,11 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QGuiApplication,
+    QImage,
     QLinearGradient,
     QPainter,
     QPainterPath,
+    QPixmap,
     QTextCursor,
 )
 from PySide6.QtWidgets import (
@@ -53,6 +55,26 @@ def hline(parent=None) -> QFrame:
     line.setProperty("class", "divider")
     line.setFixedHeight(1)
     return line
+
+
+_NOISE_PIXMAP = None
+
+
+def _noise_pixmap() -> QPixmap:
+    """64×96 的细噪点，平铺在玻璃卡片上做磨砂质感（只生成一次）。"""
+    global _NOISE_PIXMAP
+    if _NOISE_PIXMAP is None:
+        import random
+
+        img = QImage(96, 96, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(Qt.GlobalColor.transparent)
+        rnd = random.Random(11)
+        for y in range(96):
+            for x in range(96):
+                v = rnd.randint(110, 255)
+                img.setPixelColor(x, y, QColor(v, v, v, 26))
+        _NOISE_PIXMAP = QPixmap.fromImage(img)
+    return _NOISE_PIXMAP
 
 
 def passthrough_mouse(widget: QWidget) -> None:
@@ -127,6 +149,28 @@ class Card(QFrame):
         fade.setAlpha(0)
         grad.setColorAt(1.0, fade)
         painter.fillRect(self.rect(), grad)
+
+        # 斜向光带：像玻璃反射的一束光
+        streak_alpha = int(tokens.get("streak_alpha", 24))
+        if streak_alpha > 0:
+            streak = QLinearGradient(0, 0, self.width() * 0.9, self.height() * 0.8)
+            streak.setColorAt(0.0, QColor(255, 255, 255, streak_alpha))
+            streak.setColorAt(0.42, QColor(255, 255, 255, streak_alpha // 3))
+            streak.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.fillRect(self.rect(), streak)
+
+        # 细磨砂噪点，避免大片纯色发"塑料"
+        noise_alpha = int(tokens.get("noise_alpha", 0))
+        if noise_alpha > 0:
+            painter.setOpacity(min(0.5, noise_alpha / 120.0))
+            painter.drawTiledPixmap(self.rect(), _noise_pixmap())
+            painter.setOpacity(1.0)
+
+        # 底部内侧压暗，撑出厚度
+        bottom = QLinearGradient(0, max(0, self.height() - 16), 0, self.height())
+        bottom.setColorAt(0.0, QColor(0, 0, 0, 0))
+        bottom.setColorAt(1.0, QColor(0, 0, 0, 22 if tokens.get("light") else 50))
+        painter.fillRect(QRectF(0, max(0, self.height() - 16), self.width(), 16), bottom)
         painter.end()
 
     def add_shadow(self, blur: int = 28, dy: int = 8, alpha: int = 70):

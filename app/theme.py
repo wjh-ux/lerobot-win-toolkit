@@ -88,11 +88,17 @@ GLASS_DARK = {
     "aurora": True,
     "aurora_stops": [(0.0, "#070C1A"), (0.45, "#0E1730"), (1.0, "#1A1233")],
     "aurora_blobs": [
-        "rgba(124, 199, 255, 0.38)",
-        "rgba(183, 156, 255, 0.32)",
-        "rgba(91, 231, 176, 0.20)",
+        "rgba(124, 199, 255, 0.42)",
+        "rgba(183, 156, 255, 0.34)",
+        "rgba(91, 231, 176, 0.24)",
+        "rgba(255, 138, 216, 0.14)",
     ],
-    "sheen": "rgba(255, 255, 255, 0.16)",
+    "sheen": "rgba(255, 255, 255, 0.10)",
+    "streak_alpha": 10,
+    "noise_alpha": 10,
+    "card_border": "rgba(255, 255, 255, 0.22)",
+    "card_top": "rgba(255, 255, 255, 0.10)",
+    "card_bottom": "rgba(255, 255, 255, 0.03)",
     "btn_bg": (
         "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
         " stop:0 rgba(255,255,255,0.20), stop:1 rgba(255,255,255,0.07))"
@@ -144,11 +150,17 @@ GLASS_LIGHT = {
     "aurora": True,
     "aurora_stops": [(0.0, "#F4F7FF"), (0.5, "#E9F0FF"), (1.0, "#F4EDFF")],
     "aurora_blobs": [
-        "rgba(124, 163, 255, 0.45)",
-        "rgba(199, 124, 255, 0.30)",
-        "rgba(91, 231, 200, 0.25)",
+        "rgba(124, 163, 255, 0.55)",
+        "rgba(199, 124, 255, 0.40)",
+        "rgba(91, 231, 200, 0.34)",
+        "rgba(255, 160, 220, 0.22)",
     ],
-    "sheen": "rgba(255, 255, 255, 0.55)",
+    "sheen": "rgba(255, 255, 255, 0.80)",
+    "streak_alpha": 60,
+    "noise_alpha": 16,
+    "card_border": "rgba(255, 255, 255, 0.95)",
+    "card_top": "rgba(255, 255, 255, 0.78)",
+    "card_bottom": "rgba(255, 255, 255, 0.50)",
     "btn_bg": (
         "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
         " stop:0 rgba(255,255,255,0.95), stop:1 rgba(255,255,255,0.62))"
@@ -185,12 +197,15 @@ def qss(tokens: dict) -> str:
     content_bg = "transparent" if glass else t["bg"]
     card_bg = (
         "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-        " stop:0 rgba(255,255,255,0.13), stop:1 rgba(255,255,255,0.05))"
+        f" stop:0 {t.get('card_top', 'rgba(255,255,255,0.10)')},"
+        f" stop:1 {t.get('card_bottom', 'rgba(255,255,255,0.03)')})"
         if glass
         else t["surface"]
     )
-    card_border = "rgba(255, 255, 255, 0.18)" if glass else t["border"]
-    card_radius = 18 if glass else 14
+    card_border = (
+        t.get("card_border", "rgba(255, 255, 255, 0.30)") if glass else t["border"]
+    )
+    card_radius = 20 if glass else 14
     card_top = f"border-top: 1px solid {t.get('sheen', card_border)};" if glass else ""
     nav_color = t["text_dim"] if glass else t["muted"]
     if glass:
