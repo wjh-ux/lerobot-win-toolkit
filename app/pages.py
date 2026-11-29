@@ -37,7 +37,9 @@ from core import (
 from theme import render_icon
 from widgets import (
     ActionTile,
+    BouncyButton,
     Card,
+    InnerShadowFrame,
     LinkRow,
     PageHeader,
     ScrollPage,
@@ -76,12 +78,12 @@ def segmented(*labels: str, checked: int = 0, app=None):
     样式用内联（按当前主题 tokens 算），这样玻璃主题的渐变选中态一定生效；
     换主题时调用按钮上挂的 `_seg_paint()` 重刷即可。
     """
-    box = QFrame()
+    box = InnerShadowFrame()
     box.setProperty("class", "soft")
     lay = QHBoxLayout(box)
     lay.setContentsMargins(3, 3, 3, 3)
     lay.setSpacing(2)
-    buttons = [QPushButton(t) for t in labels]
+    buttons = [BouncyButton(t) for t in labels]
 
     def paint():
         tokens = getattr(app, "tokens", {}) or {}

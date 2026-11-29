@@ -8,7 +8,16 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPropertyAnimation,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -602,22 +611,130 @@ class KeyValueRow(QWidget):
         lay.addWidget(control, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
 
+class BouncyButton(QPushButton):
+    """按下轻微缩小、松手回弹（OutBack），玻璃主题下再叠一层内阴影。"""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._press_rect = None
+        self._anim = QPropertyAnimation(self, b"geometry", self)
+        self._anim.setDuration(140)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def _scaled_rect(self, factor: float) -> QRect:
+        g = self.geometry()
+        center = g.center()
+        w = max(20, int(g.width() * factor))
+        h = max(16, int(g.height() * factor))
+        rect = QRect(0, 0, w, h)
+        rect.moveCenter(center)
+        return rect
+
+    def _run(self, target: QRect, duration: int, easing):
+        self._anim.stop()
+        self._anim.setDuration(duration)
+        self._anim.setEasingCurve(easing)
+        self._anim.setStartValue(self.geometry())
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            self._press_rect = QRect(self.geometry())
+            self._run(self._scaled_rect(0.96), 90, QEasingCurve.Type.OutCubic)
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        base = self._press_rect
+        self._press_rect = None
+        if base is not None:
+            self._run(base, 240, QEasingCurve.Type.OutBack)
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        tokens = getattr(QApplication.instance(), "_dsh_tokens", None)
+        if not tokens or not tokens.get("glass"):
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 10, 10)
+        painter.setClipPath(path)
+        shadow = QLinearGradient(0, 0, 0, max(8.0, self.height() * 0.5))
+        dark = QColor(0, 0, 0, 30 if tokens.get("light") else 55)
+        shadow.setColorAt(0.0, dark)
+        clear = QColor(dark)
+        clear.setAlpha(0)
+        shadow.setColorAt(1.0, clear)
+        painter.fillRect(self.rect(), shadow)
+        painter.end()
+
+
+class InnerShadowFrame(QFrame):
+    """玻璃胶囊：内侧顶部阴影 + 底部高光，让边缘看起来有厚度。"""
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        tokens = getattr(QApplication.instance(), "_dsh_tokens", None)
+        if not tokens or not tokens.get("glass"):
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 13, 13)
+        painter.setClipPath(path)
+        top = QLinearGradient(0, 0, 0, 12)
+        dark = QColor(0, 0, 0, 34 if tokens.get("light") else 60)
+        top.setColorAt(0.0, dark)
+        clear = QColor(dark)
+        clear.setAlpha(0)
+        top.setColorAt(1.0, clear)
+        painter.fillRect(QRectF(0, 0, self.width(), 12), top)
+        bottom = QLinearGradient(0, self.height() - 7, 0, self.height())
+        light = QColor(255, 255, 255, 60)
+        light_clear = QColor(light)
+        light_clear.setAlpha(0)
+        bottom.setColorAt(0.0, light_clear)
+        bottom.setColorAt(1.0, light)
+        painter.fillRect(QRectF(0, self.height() - 7, self.width(), 7), bottom)
+        painter.end()
+
+
 def make_button(text: str, cls: str = "secondary", height: int = 36, icon_name: str | None = None):
-    btn = QPushButton(text)
+    btn = BouncyButton(text)
     btn.setProperty("class", cls)
     btn.setFixedHeight(height)
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
     if cls == "primary":
         # 主按钮用内联样式：QSS 的 [class="primary"] 在切换主题后偶尔丢背景，
-        # 内联一份最稳，颜色在深/浅两套主题下都能看。
-        accent, hover = "#4C7DFF", "#6B94FF"
-        btn.setStyleSheet(
-            f"QPushButton{{background:{accent};border:1px solid {accent};color:#FFFFFF;"
-            f"border-radius:9px;font-weight:600;padding:0 16px;}}"
-            f"QPushButton:hover{{background:{hover};border-color:{hover};}}"
-            f"QPushButton:pressed{{background:{accent};}}"
-            f"QPushButton:disabled{{background:#2A3242;color:#8B96AA;border-color:#2A3242;}}"
-        )
+        # 内联一份最稳；玻璃主题下用玻璃渐变 + 顶部高光。
+        tokens = getattr(QApplication.instance(), "_dsh_tokens", {}) or {}
+        if tokens.get("glass"):
+            bg = tokens.get("primary_bg", tokens.get("accent"))
+            border = tokens.get("btn_border", tokens.get("border"))
+            top = tokens.get("btn_top", border)
+            hover = tokens.get("accent_hover", bg)
+            btn.setStyleSheet(
+                f"QPushButton{{background:{bg};border:1px solid {border};"
+                f"border-top:1px solid {top};color:#FFFFFF;border-radius:10px;"
+                f"font-weight:600;padding:0 16px;}}"
+                f"QPushButton:hover{{background:{hover};border-color:{hover};color:#FFFFFF;}}"
+                f"QPushButton:pressed{{background:{bg};}}"
+                f"QPushButton:disabled{{background:{tokens.get('surface_2')};"
+                f"color:{tokens.get('muted')};border-color:{border};}}"
+            )
+        else:
+            accent, hover = "#4C7DFF", "#6B94FF"
+            btn.setStyleSheet(
+                f"QPushButton{{background:{accent};border:1px solid {accent};color:#FFFFFF;"
+                f"border-radius:9px;font-weight:600;padding:0 16px;}}"
+                f"QPushButton:hover{{background:{hover};border-color:{hover};}}"
+                f"QPushButton:pressed{{background:{accent};}}"
+                f"QPushButton:disabled{{background:#2A3242;color:#8B96AA;border-color:#2A3242;}}"
+            )
     if icon_name:
         from theme import css_color, render_icon
 
