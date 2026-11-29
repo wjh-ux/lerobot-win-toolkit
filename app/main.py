@@ -358,6 +358,8 @@ class MainWindow(QMainWindow):
 def main() -> int:
     QApplication.setApplicationName("LeRobot 工具箱")
     QApplication.setOrganizationName("lerobot-toolkit")
+    # QtWebEngine（应用内网页）要求共享 OpenGL 上下文，必须在 QApplication 之前设置
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setWindowIcon(make_app_icon())

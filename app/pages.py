@@ -70,8 +70,8 @@ def split_args(text: str) -> list[str]:
 
 
 # ---------------------------------------------------------------- 概览
-def segmented(a: str, b: str, checked: int = 0):
-    """两段式选择器：比 QComboBox 好看，也躲开 popup 的样式问题。
+def segmented(*labels: str, checked: int = 0):
+    """多段式选择器：比 QComboBox 好看，也躲开 popup 的样式问题。
 
     按钮用内联样式而不是 QSS class：QSS 的 :checked 在动态属性上偶尔不生效，
     而这几个颜色在深/浅两套主题下都能看（选中蓝底白字，未选中灰字透明底）。
@@ -90,23 +90,22 @@ def segmented(a: str, b: str, checked: int = 0):
     lay = QHBoxLayout(box)
     lay.setContentsMargins(3, 3, 3, 3)
     lay.setSpacing(2)
-    btn_a = QPushButton(a)
-    btn_b = QPushButton(b)
+    buttons = [QPushButton(t) for t in labels]
 
     def paint():
-        for btn in (btn_a, btn_b):
+        for btn in buttons:
             btn.setStyleSheet(style_on if btn.isChecked() else style_off)
 
-    for btn in (btn_a, btn_b):
+    for btn in buttons:
         btn.setCheckable(True)
         btn.setAutoExclusive(True)
         btn.setFixedHeight(30)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.toggled.connect(lambda _=False: paint())
         lay.addWidget(btn)
-    (btn_a if checked == 0 else btn_b).setChecked(True)
+    buttons[max(0, min(checked, len(buttons) - 1))].setChecked(True)
     paint()
-    return btn_a, btn_b, box
+    return (*buttons, box)
 
 
 class OverviewPage(ScrollPage):
@@ -802,7 +801,7 @@ class SettingsPage(ScrollPage):
         )
 
         self.btn_dark, self.btn_light, theme_box = segmented(
-            "深色", "浅色", 0 if s.theme == "dark" else 1
+            "深色", "浅色", checked=0 if s.theme == "dark" else 1
         )
         card.body.addWidget(
             self._row("主题", "深色适合长时间干活，浅色适合演示。", theme_box, 200)
@@ -814,15 +813,18 @@ class SettingsPage(ScrollPage):
             self._row("HuggingFace 镜像", "下载模型/数据集走国内镜像。", self.mirror_cb)
         )
 
-        self.link_open_btn, self.link_copy_btn, link_box = segmented(
-            "直接打开", "仅复制", 0 if s.link_mode == "open" else 1
+        modes = ["inapp", "open", "copy"]
+        checked = modes.index(s.link_mode) if s.link_mode in modes else 0
+        self.link_inapp, self.link_open, self.link_copy, link_box = segmented(
+            "应用内打开", "直接打开", "仅复制", checked=checked
         )
         card.body.addWidget(
             self._row(
                 "链接打开方式",
-                "浏览器和本程序的权限不一致时（Edge 以管理员运行会弹提示），选「仅复制」。",
+                "应用内打开不依赖外部浏览器；直接打开交给系统浏览器；"
+                "浏览器以管理员运行时选「仅复制」。",
                 link_box,
-                200,
+                280,
             )
         )
         self.add(card)
@@ -863,7 +865,11 @@ class SettingsPage(ScrollPage):
         s.repo_dir = Path(self.repo_edit.text().strip() or s.repo_dir)
         s.theme = "dark" if self.btn_dark.isChecked() else "light"
         s.hf_mirror = self.mirror_cb.isChecked()
-        s.link_mode = "open" if self.link_open_btn.isChecked() else "copy"
+        s.link_mode = (
+            "inapp"
+            if self.link_inapp.isChecked()
+            else ("open" if self.link_open.isChecked() else "copy")
+        )
         self.app.apply_theme(s.theme)
         self.app.refresh_env()
         self.app.toast("设置已保存")
@@ -960,9 +966,21 @@ class AboutPage(ScrollPage):
 
         # 先复制：不管浏览器开没开、是不是被最小化，用户手上都有一条可用的链接
         copy_to_clipboard(url)
-        if self.app.settings.link_mode == "copy":
+        mode = self.app.settings.link_mode
+        if mode == "copy":
             self.app.toast("链接已复制，粘贴到浏览器打开")
             return
+        if mode == "inapp":
+            try:
+                from browser import open_in_app
+            except Exception:
+                open_in_app = None  # type: ignore[assignment]
+            if open_in_app is not None:
+                win = open_in_app(url, self.window())
+                if win is not None:
+                    self.app._browser_win = win  # 持有引用，别被 GC 掉
+                    return
+            # 没装 QtWebEngine：退回外部浏览器
         status = open_url(url)
         if status == "copied":
             self.app.toast("已复制链接：本程序以管理员运行，直接开浏览器会弹权限冲突")

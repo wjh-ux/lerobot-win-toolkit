@@ -87,7 +87,7 @@ class Settings:
 
     @property
     def link_mode(self) -> str:
-        """open = 直接开浏览器；copy = 只复制链接（浏览器有权限冲突时用）。"""
+        """inapp = 应用内窗口；open = 外部浏览器；copy = 只复制链接。"""
         return self.get("link_mode", "open")
 
     @link_mode.setter
