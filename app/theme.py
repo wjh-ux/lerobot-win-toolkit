@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 # ---------------------------------------------------------------- 颜色令牌
 DARK = {
     "bg": "#0B0E14",
+    "dialog_bg": "#141B28",
     "sidebar": "#0E1219",
     "surface": "#131925",
     "surface_2": "#182031",
@@ -40,6 +41,7 @@ DARK = {
 
 LIGHT = {
     "bg": "#F3F5FA",
+    "dialog_bg": "#FFFFFF",
     "sidebar": "#FFFFFF",
     "surface": "#FFFFFF",
     "surface_2": "#F7F9FD",
@@ -64,6 +66,7 @@ LIGHT = {
 
 GLASS_DARK = {
     "bg": "#0B1224",
+    "dialog_bg": "#121A2E",
     "sidebar": "rgba(12, 18, 32, 0.55)",
     "surface": "rgba(255, 255, 255, 0.07)",
     "surface_2": "rgba(255, 255, 255, 0.05)",
@@ -126,6 +129,7 @@ GLASS_DARK = {
 
 GLASS_LIGHT = {
     "bg": "#EDF2FC",
+    "dialog_bg": "#F8FAFF",
     "sidebar": "rgba(255, 255, 255, 0.55)",
     "surface": "rgba(255, 255, 255, 0.55)",
     "surface_2": "rgba(255, 255, 255, 0.40)",
@@ -397,6 +401,19 @@ QAbstractItemView {{
     outline: none;
     padding: 4px;
 }}
+QMessageBox {{
+    background: {t.get('dialog_bg', t['surface'])};
+}}
+QMessageBox QLabel {{
+    color: {t['text']};
+    background: transparent;
+    font-size: 13px;
+}}
+QMessageBox QPushButton {{
+    min-width: 78px;
+    min-height: 30px;
+}}
+
 QCheckBox {{ spacing: 8px; color: {t['text_dim']}; }}
 QCheckBox::indicator {{
     width: 16px; height: 16px;
