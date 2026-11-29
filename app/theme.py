@@ -93,6 +93,27 @@ GLASS_DARK = {
         "rgba(91, 231, 176, 0.20)",
     ],
     "sheen": "rgba(255, 255, 255, 0.16)",
+    "btn_bg": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        " stop:0 rgba(255,255,255,0.20), stop:1 rgba(255,255,255,0.07))"
+    ),
+    "btn_bg_hover": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        " stop:0 rgba(255,255,255,0.32), stop:1 rgba(255,255,255,0.12))"
+    ),
+    "btn_border": "rgba(255, 255, 255, 0.26)",
+    "btn_top": "rgba(255, 255, 255, 0.50)",
+    "seg_on": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        " stop:0 #4FA3F7, stop:1 #1F6FD0)"
+    ),
+    "primary_bg": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #6FBCFF, stop:1 #2C7BE5)"
+    ),
+    "field_bg": "rgba(255, 255, 255, 0.08)",
+    "nav_hover": "rgba(255, 255, 255, 0.12)",
+    "nav_on": "rgba(124, 199, 255, 0.28)",
+    "nav_on_border": "rgba(124, 199, 255, 0.45)",
 }
 
 GLASS_LIGHT = {
@@ -126,6 +147,27 @@ GLASS_LIGHT = {
         "rgba(91, 231, 200, 0.25)",
     ],
     "sheen": "rgba(255, 255, 255, 0.55)",
+    "btn_bg": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        " stop:0 rgba(255,255,255,0.95), stop:1 rgba(255,255,255,0.62))"
+    ),
+    "btn_bg_hover": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        " stop:0 rgba(255,255,255,1.0), stop:1 rgba(255,255,255,0.78))"
+    ),
+    "btn_border": "rgba(255, 255, 255, 0.95)",
+    "btn_top": "rgba(255, 255, 255, 1.0)",
+    "seg_on": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        " stop:0 #5B92FF, stop:1 #2F6BFF)"
+    ),
+    "primary_bg": (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #6AA0FF, stop:1 #2F6BFF)"
+    ),
+    "field_bg": "rgba(255, 255, 255, 0.78)",
+    "nav_hover": "rgba(255, 255, 255, 0.70)",
+    "nav_on": "rgba(59, 124, 255, 0.20)",
+    "nav_on_border": "rgba(59, 124, 255, 0.40)",
 }
 
 FONT = "'Microsoft YaHei UI', 'Segoe UI', 'PingFang SC', sans-serif"
@@ -147,6 +189,30 @@ def qss(tokens: dict) -> str:
     card_radius = 18 if glass else 14
     card_top = f"border-top: 1px solid {t.get('sheen', card_border)};" if glass else ""
     nav_color = t["text_dim"] if glass else t["muted"]
+    if glass:
+        btn_bg = t["btn_bg"]
+        btn_hover = t["btn_bg_hover"]
+        btn_border = t["btn_border"]
+        btn_top = t["btn_top"]
+        btn_radius = 11
+        seg_on = t["seg_on"]
+        primary_bg = t["primary_bg"]
+        field_bg = t["field_bg"]
+        nav_hover = t["nav_hover"]
+        nav_on = t["nav_on"]
+        nav_on_border = t["nav_on_border"]
+    else:
+        btn_bg = t["surface_2"]
+        btn_hover = t["surface_hover"]
+        btn_border = t["border"]
+        btn_top = t["border_soft"]
+        btn_radius = 9
+        seg_on = t["accent"]
+        primary_bg = t["accent"]
+        field_bg = t["input_bg"]
+        nav_hover = t["surface_2"]
+        nav_on = t["accent_soft"]
+        nav_on_border = "rgba(91,140,255,0.35)"
     soft_bg = "rgba(255, 255, 255, 0.06)" if glass else t["surface_2"]
     soft_border = "rgba(255, 255, 255, 0.10)" if glass else t["border_soft"]
     soft_radius = 14 if glass else 12
@@ -197,24 +263,26 @@ QLabel[class="muted"] {{ color: {t['muted']}; }}
 QLabel[class="kicker"] {{ color: {t['muted']}; font-size: 11px; letter-spacing: 1px; }}
 
 QPushButton {{
-    background: {t['surface_2']};
-    border: 1px solid {t['border']};
-    border-radius: 9px;
+    background: {btn_bg};
+    border: 1px solid {btn_border};
+    border-top: 1px solid {btn_top};
+    border-radius: {btn_radius}px;
     padding: 0 16px;
     min-height: 34px;
     color: {t['text']};
 }}
-QPushButton:hover {{ border-color: {t['accent']}; color: {t['accent']}; }}
+QPushButton:hover {{ background: {btn_hover}; border-color: {t['accent']}; color: {t['accent']}; }}
 QPushButton:pressed {{ background: {t['accent_soft']}; }}
 QPushButton:disabled {{ color: {t['muted']}; border-color: {t['border_soft']}; }}
 
 QPushButton[class="primary"] {{
-    background: {t['accent']};
-    border: 1px solid {t['accent']};
+    background: {primary_bg};
+    border: 1px solid {btn_border};
+    border-top: 1px solid {btn_top};
     color: #FFFFFF;
     font-weight: 600;
 }}
-QPushButton[class="primary"]:hover {{ background: {t['accent_hover']}; border-color: {t['accent_hover']}; }}
+QPushButton[class="primary"]:hover {{ background: {t['accent_hover']}; border-color: {t['accent_hover']}; color: #FFFFFF; }}
 QPushButton[class="primary"]:pressed {{ background: {t['accent']}; }}
 QPushButton[class="primary"]:disabled {{ background: {t['surface_2']}; color: {t['muted']}; border-color: {t['border']}; }}
 
@@ -239,23 +307,29 @@ QPushButton[class="danger"]:disabled {{ color: {t['muted']}; border-color: {t['b
 QPushButton[class="seg"] {{
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: {max(7, btn_radius - 3)}px;
     color: {t['muted']};
     padding: 0 16px;
     min-height: 28px;
     font-size: 12px;
 }}
-QPushButton[class="seg"]:hover {{ color: {t['text']}; }}
+QPushButton[class="seg"]:hover {{ color: {t['text']}; background: {btn_bg}; }}
 QPushButton[class="seg"]:checked {{
-    background: {t['accent']};
+    background: {seg_on};
+    border: 1px solid {btn_border};
+    border-top: 1px solid {btn_top};
     color: #FFFFFF;
     font-weight: 600;
+}}
+QPushButton[class="seg"]:checked:hover {{
+    background: {seg_on};
+    color: #FFFFFF;
 }}
 
 QToolButton#NavItem {{
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 9px;
+    border-radius: {btn_radius}px;
     padding: 0 12px;
     color: {nav_color};
     text-align: left;
@@ -263,20 +337,22 @@ QToolButton#NavItem {{
     min-height: 38px;
 }}
 QToolButton#NavItem:hover {{
-    background: {t['surface_2']};
+    background: {nav_hover};
     color: {t['text']};
 }}
 QToolButton#NavItem:checked {{
-    background: {t['accent_soft']};
+    background: {nav_on};
     color: {t['text']};
-    border: 1px solid rgba(91,140,255,0.35);
+    border: 1px solid {nav_on_border};
+    border-top: 1px solid {btn_top};
     font-weight: 600;
 }}
 
 QLineEdit, QComboBox, QSpinBox {{
-    background: {t['input_bg']};
-    border: 1px solid {t['border']};
-    border-radius: 8px;
+    background: {field_bg};
+    border: 1px solid {btn_border};
+    border-top: 1px solid {btn_top};
+    border-radius: {max(8, btn_radius - 2)}px;
     padding: 6px 10px;
     min-height: 22px;
     selection-background-color: {t['accent']};
@@ -303,12 +379,13 @@ QAbstractItemView {{
 QCheckBox {{ spacing: 8px; color: {t['text_dim']}; }}
 QCheckBox::indicator {{
     width: 16px; height: 16px;
-    border: 1px solid {t['border']};
-    border-radius: 4px;
-    background: {t['input_bg']};
+    border: 1px solid {btn_border};
+    border-top: 1px solid {btn_top};
+    border-radius: 5px;
+    background: {field_bg};
 }}
 QCheckBox::indicator:checked {{
-    background: {t['accent']};
+    background: {seg_on};
     border-color: {t['accent']};
 }}
 

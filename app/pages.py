@@ -70,21 +70,12 @@ def split_args(text: str) -> list[str]:
 
 
 # ---------------------------------------------------------------- 概览
-def segmented(*labels: str, checked: int = 0):
-    """多段式选择器：比 QComboBox 好看，也躲开 popup 的样式问题。
+def segmented(*labels: str, checked: int = 0, app=None):
+    """多段式选择器。
 
-    按钮用内联样式而不是 QSS class：QSS 的 :checked 在动态属性上偶尔不生效，
-    而这几个颜色在深/浅两套主题下都能看（选中蓝底白字，未选中灰字透明底）。
+    样式用内联（按当前主题 tokens 算），这样玻璃主题的渐变选中态一定生效；
+    换主题时调用按钮上挂的 `_seg_paint()` 重刷即可。
     """
-    style_on = (
-        "background: #5B8CFF; border: none; color: #FFFFFF; border-radius: 7px;"
-        " padding: 0 16px; font-size: 12px; font-weight: 600;"
-    )
-    style_off = (
-        "background: transparent; border: none; color: #8B96AA; border-radius: 7px;"
-        " padding: 0 16px; font-size: 12px;"
-    )
-
     box = QFrame()
     box.setProperty("class", "soft")
     lay = QHBoxLayout(box)
@@ -93,15 +84,40 @@ def segmented(*labels: str, checked: int = 0):
     buttons = [QPushButton(t) for t in labels]
 
     def paint():
-        for btn in buttons:
-            btn.setStyleSheet(style_on if btn.isChecked() else style_off)
+        tokens = getattr(app, "tokens", {}) or {}
+        if tokens.get("glass"):
+            on = (
+                f"background: {tokens['seg_on']}; border: 1px solid {tokens['btn_border']};"
+                f"border-top: 1px solid {tokens['btn_top']}; color: #FFFFFF;"
+                "border-radius: 9px; padding: 0 16px; font-size: 12px; font-weight: 600;"
+            )
+            off = (
+                "background: transparent; border: 1px solid transparent;"
+                f"color: {tokens['muted']}; border-radius: 9px; padding: 0 16px;"
+                "font-size: 12px;"
+            )
+        else:
+            accent = tokens.get("accent", "#5B8CFF")
+            muted = tokens.get("muted", "#8B96AA")
+            on = (
+                f"background: {accent}; border: none; color: #FFFFFF; border-radius: 7px;"
+                "padding: 0 16px; font-size: 12px; font-weight: 600;"
+            )
+            off = (
+                f"background: transparent; border: none; color: {muted}; border-radius: 7px;"
+                "padding: 0 16px; font-size: 12px;"
+            )
+        for b in buttons:
+            b.setStyleSheet(on if b.isChecked() else off)
 
     for btn in buttons:
+        btn.setProperty("class", "seg")
         btn.setCheckable(True)
         btn.setAutoExclusive(True)
         btn.setFixedHeight(30)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.toggled.connect(lambda _=False: paint())
+        btn._seg_paint = paint  # type: ignore[attr-defined]
         lay.addWidget(btn)
     buttons[max(0, min(checked, len(buttons) - 1))].setChecked(True)
     paint()
@@ -230,7 +246,7 @@ class InstallPage(ScrollPage):
         grid.setVerticalSpacing(10)
 
         self.env_edit = QLineEdit(s.env_name)
-        self.py_312, self.py_313, py_box = segmented("3.12", "3.13")
+        self.py_312, self.py_313, py_box = segmented("3.12", "3.13", app=self.app)
         self.extras_edit = QLineEdit("core_scripts,training,feetech")
         self.dir_edit = QLineEdit(str(Path.home() / "lerobot"))
         btn_browse = make_button("浏览", "ghost", 30)
@@ -779,8 +795,12 @@ class SettingsPage(ScrollPage):
             "glass_light": self.btn_glass_light,
         }
         btn = mapping.get(mode)
-        if btn is not None and not btn.isChecked():
-            btn.setChecked(True)
+        if btn is not None:
+            if not btn.isChecked():
+                btn.setChecked(True)
+            painter = getattr(btn, "_seg_paint", None)
+            if painter is not None:
+                painter()
 
     def __init__(self, app):
         super().__init__()
@@ -820,7 +840,7 @@ class SettingsPage(ScrollPage):
             self.btn_glass,
             self.btn_glass_light,
             theme_box,
-        ) = segmented("深色", "浅色", "深色玻璃", "浅色玻璃", checked=theme_index)
+        ) = segmented("深色", "浅色", "深色玻璃", "浅色玻璃", checked=theme_index, app=self.app)
         card.body.addWidget(
             self._row(
                 "主题",
@@ -839,7 +859,7 @@ class SettingsPage(ScrollPage):
         modes = ["inapp", "open", "copy"]
         checked = modes.index(s.link_mode) if s.link_mode in modes else 0
         self.link_inapp, self.link_open, self.link_copy, link_box = segmented(
-            "应用内打开", "直接打开", "仅复制", checked=checked
+            "应用内打开", "直接打开", "仅复制", checked=checked, app=self.app
         )
         card.body.addWidget(
             self._row(
