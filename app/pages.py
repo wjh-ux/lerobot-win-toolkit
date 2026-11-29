@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from core import (
     EnvInfo,
     activate_browser,
+    browser_dialog_present,
     extract_json_payload,
     lerobot_exe,
     open_in_explorer,
@@ -968,8 +969,13 @@ class AboutPage(ScrollPage):
         elif status == "opened":
             from PySide6.QtCore import QTimer
 
-            # 浏览器可能只是后台开了个标签，1.2 秒后把它拉到前台
-            QTimer.singleShot(1200, activate_browser)
+            QTimer.singleShot(2500, self._after_open)
             self.app.toast("已发送到浏览器；没看到就去任务栏找，链接也已复制")
         else:
             self.app.toast("打开失败，链接已复制到剪贴板")
+
+    def _after_open(self):
+        if browser_dialog_present():
+            self.app.toast("浏览器提示权限冲突：点『是』重启浏览器，只需一次")
+        else:
+            activate_browser()

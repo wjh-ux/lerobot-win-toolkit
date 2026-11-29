@@ -31,3 +31,9 @@ app/gui-trace.log
 app/.venv/
 app/settings.json
 app/gui-trace.log
+
+# 打开链接的运行时产物
+app/open-url.log
+app/_open_tmp.cmd
+app/dbg.log
+app/click.log

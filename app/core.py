@@ -402,11 +402,7 @@ class ProbeThread(QThread):
 
 
 def activate_browser() -> bool:
-    """把已打开的 Chrome/Edge 窗口还原到前台。
-
-    很多机器上浏览器是「已运行但最小化」：点链接时 URL 只是新开一个后台标签，
-    用户看不到任何变化，就以为「点不开」。打开后主动把浏览器窗口拉到前面。
-    """
+    """把已打开的 Chrome/Edge 窗口还原到前台。"""
     if os.name != "nt":
         return False
     try:
@@ -420,12 +416,12 @@ def activate_browser() -> bool:
         def callback(hwnd, _lparam):
             if not user32.IsWindowVisible(hwnd):
                 return True
-            name = ctypes.create_unicode_buffer(256)
-            user32.GetClassNameW(hwnd, name, 256)
-            if name.value in ("Chrome_WidgetWin_1", "MozillaWindowClass", "ApplicationFrameWindow"):
-                title = ctypes.create_unicode_buffer(512)
-                user32.GetWindowTextW(hwnd, title, 512)
-                if title.value.strip():
+            name = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(hwnd, name, 128)
+            if name.value == "Chrome_WidgetWin_1":
+                rect = wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                if (rect.right - rect.left) >= 600 and (rect.bottom - rect.top) >= 300:
                     found.append(int(hwnd))
             return True
 
@@ -437,6 +433,38 @@ def activate_browser() -> bool:
     except Exception:
         pass
     return False
+
+
+def browser_dialog_present() -> bool:
+    """是否出现了「浏览器以提升权限运行」的小对话框。"""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        found = {"v": False}
+        proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def callback(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            name = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(hwnd, name, 128)
+            if name.value != "Chrome_WidgetWin_1":
+                return True
+            rect = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            if (rect.right - rect.left) < 600 and (rect.bottom - rect.top) < 300:
+                found["v"] = True
+                return False
+            return True
+
+        user32.EnumWindows(proto(callback), 0)
+        return found["v"]
+    except Exception:
+        return False
 
 
 def open_in_explorer(path: Path):
@@ -476,6 +504,20 @@ def open_url(url: str) -> str:
             pass
 
     if os.name == "nt":
+        # 交给独立脚本：它会把 cmd start / startfile / powershell 都试一遍，
+        # 并写 app/open-url.log，出问题时能直接看到是哪一步失败。
+        script = Path(__file__).resolve().parent / "open_browser.py"
+        if script.exists():
+            try:
+                subprocess.Popen(
+                    [sys.executable, str(script), url],
+                    creationflags=CREATE_NO_WINDOW,
+                    close_fds=True,
+                )
+                return "opened"
+            except Exception:
+                pass
+
         try:
             subprocess.Popen(
                 ["cmd", "/c", "start", "", url],
