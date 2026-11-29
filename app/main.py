@@ -41,6 +41,7 @@ from theme import (
     LIGHT,
     AuroraRoot,
     apply_theme as theme_apply,
+    enable_acrylic,
     set_dark_title_bar,
 )
 from widgets import BrandMark, LogPanel, NavItem, StatusChip, copy_to_clipboard, label, make_button
@@ -90,6 +91,9 @@ def set_taskbar_identity():
 class MainWindow(QMainWindow):
     def __init__(self, start_page: str = "overview"):
         super().__init__()
+        # 玻璃主题要让窗口背后透出来，必须在 show 之前打开透明背景
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.settings = Settings()
         self.tokens = {
             "dark": DARK,
@@ -280,6 +284,18 @@ class MainWindow(QMainWindow):
                 page.apply_tokens(self.tokens)
             if hasattr(page, "on_theme"):
                 page.on_theme(mode)
+        # 玻璃主题：窗口不透明 = 玻璃效果白做。用亚克力模糊让桌面透出来。
+        try:
+            self.setWindowOpacity(1.0)
+            glass_mode = mode.startswith("glass")
+            enable_acrylic(
+                self,
+                color=self.tokens.get("bg", "#0B1224"),
+                alpha=150 if glass_mode else 0,
+                enabled=glass_mode,
+            )
+        except Exception:
+            pass
         if not initial:
             set_dark_title_bar(self, mode in ("dark", "glass"))
 

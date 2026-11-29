@@ -550,6 +550,46 @@ def apply_theme(app, mode: str) -> dict:
     return tokens
 
 
+def enable_acrylic(window, color: str = "#0B1224", alpha: int = 150, enabled: bool = True) -> None:
+    """Windows 亚克力模糊：让窗口背景真正"透"出去，而不是整窗半透明。
+
+    用未公开的 SetWindowCompositionAttribute(WCA_ACCENT_POLICY)。
+    失败就静默跳过，调用方自己决定是否退回不透明。
+    """
+    try:
+        import ctypes
+
+        class ACCENTPOLICY(ctypes.Structure):
+            _fields_ = [
+                ("AccentState", ctypes.c_int),
+                ("AccentFlags", ctypes.c_int),
+                ("GradientColor", ctypes.c_uint),
+                ("AnimationId", ctypes.c_int),
+            ]
+
+        class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
+            _fields_ = [
+                ("Attribute", ctypes.c_int),
+                ("Data", ctypes.c_void_p),
+                ("SizeOfData", ctypes.c_size_t),
+            ]
+
+        accent = ACCENTPOLICY()
+        accent.AccentState = 4 if enabled else 0  # ACRYLICBLURBEHIND / DISABLED
+        accent.AccentFlags = 2
+        q = QColor(color)
+        a = alpha if enabled else 0
+        accent.GradientColor = (a << 24) | (q.blue() << 16) | (q.green() << 8) | q.red()
+
+        data = WINDOWCOMPOSITIONATTRIBDATA()
+        data.Attribute = 19  # WCA_ACCENT_POLICY
+        data.Data = ctypes.cast(ctypes.pointer(accent), ctypes.c_void_p)
+        data.SizeOfData = ctypes.sizeof(accent)
+        ctypes.windll.user32.SetWindowCompositionAttribute(int(window.winId()), ctypes.byref(data))
+    except Exception:
+        pass
+
+
 def set_dark_title_bar(window, dark: bool = True) -> None:
     """Windows 10/11 的深色标题栏；失败就静默跳过（不影响功能）。"""
     try:
@@ -654,7 +694,10 @@ class AuroraRoot(QWidget):
             return
         base = QLinearGradient(0, 0, rect.width(), rect.height())
         for pos, col in t.get("aurora_stops", []):
-            base.setColorAt(float(pos), QColor(col))
+            c = QColor(col)
+            if t.get("aurora"):
+                c.setAlpha(170)  # 留一点透明给窗口背后的亚克力模糊
+            base.setColorAt(float(pos), c)
         painter.fillRect(self.rect(), base)
         span = max(rect.width(), rect.height())
         for i, col in enumerate(t.get("aurora_blobs", [])):
