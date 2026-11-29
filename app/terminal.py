@@ -13,7 +13,15 @@ import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 try:
     import pyte
@@ -323,6 +331,17 @@ class TerminalPage(QWidget):
         self.view = TerminalView(self.session)
         outer.addWidget(self.view, 1)
 
+        self.input = QLineEdit()
+        self.input.setPlaceholderText("在这里输入命令，回车发送（也可以直接点上方终端区域用键盘）")
+        self.input.setMinimumHeight(34)
+        self.input.setStyleSheet(
+            "QLineEdit{background:#141924;border:1px solid #232C3D;color:#E8EDF7;"
+            "border-radius:7px;padding:0 10px;font-family:'Cascadia Mono','Consolas';}"
+            "QLineEdit:focus{border-color:#5B8CFF;}"
+        )
+        self.input.returnPressed.connect(self.send_input)
+        outer.addWidget(self.input)
+
         self.hint = QLabel("")
         self.hint.setStyleSheet("color: #7F8BA3; font-size: 11px;")
         outer.addWidget(self.hint)
@@ -367,8 +386,16 @@ class TerminalPage(QWidget):
             "color: #3DDC97; background: rgba(61,220,151,0.12); border-radius: 9px;"
             "padding: 3px 10px; font-size: 11px;"
         )
-        self.hint.setText("提示：Ctrl+V 粘贴，Ctrl+C 中断；这里就是仓库目录，lerobot-* 命令可直接敲")
-        QTimer.singleShot(150, self.view.setFocus)
+        self.hint.setText("提示：下方输入框回车发送；点终端区域后可直接用键盘（Ctrl+V 粘贴，Ctrl+C 中断）")
+        QTimer.singleShot(150, self.input.setFocus)
+
+    def send_input(self):
+        text = self.input.text()
+        self.input.clear()
+        if text:
+            self.session.write(text + "\r")
+            self.view.setFocus()
+        self.input.setFocus()
 
     def paste(self):
         text = QGuiApplication.clipboard().text()
@@ -386,7 +413,7 @@ class TerminalPage(QWidget):
 
     def showEvent(self, event):  # noqa: N802
         super().showEvent(event)
-        self.view.setFocus()
+        self.input.setFocus()
         if not self.session._alive:
             self.start_session()
 
