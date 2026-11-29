@@ -339,6 +339,10 @@ fi
 ok "发行版: ${DISTRO_NAME:-未知}"
 
 ARCH="$(uname -m)"
+case "$ARCH" in
+    armv7l|armv8l)
+        die "这是 32 位 ARM（$ARCH）。PyTorch 没有 armv7l 轮子，LeRobot 装不上；跑 ./rk3288-check.sh 看判定，或看 docs/rk3288.md" ;;
+esac
 if [ "$ARCH" = "aarch64" ]; then
     ok "架构: aarch64"
 else

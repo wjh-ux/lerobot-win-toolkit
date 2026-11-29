@@ -117,7 +117,31 @@ LeRobot 的硬依赖是 Python ≥3.12 + PyTorch。OpenWrt 环境下：
 - [ ] 接 SO-101 + 相机跑 `lerobot-record`，记录控制频率与 CPU 占用（绑大核前后各一次）
 - [ ] 满负荷温度、是否降频，补进第 5.3 节
 
-## 6. 其它待办
+## 6. RK3288（不支持本机运行，只做判定）
+
+结论是**不能跑 LeRobot**，理由与证据写在 [docs/rk3288.md](docs/rk3288.md)：
+
+| 约束 | 证据 |
+|---|---|
+| PyTorch 无 armv7l 轮子 | PyPI `torch` 全版本里 `linux_armv7l` 文件数 = 0 |
+| piwheels 也没编 | `torch` 每个版本 `skip_reason: "binary only"`，`files` 为空 |
+| conda-forge 无 armv7l | `linux-armv7l/repodata.json` 只有约 1.3 KB 空壳，Miniforge 无安装包 |
+| LeRobot 要求 | Python ≥ 3.12 + torch ≥ 2.7，两条都无法满足 |
+
+已完成：
+
+- [x] `rk3288-check.sh`：板卡/CPU/Mali-T764/无 NPU/Python/torch/lerobot 判定，`--simulate`、`--json`、`--strict`
+- [x] 菜单在 armv7l 上显示 `[n] RK3288 兼容性检查`、`[g]` 查 OpenCL，`[0]` 直接拒绝安装
+- [x] 两个安装脚本在 armv7l 上直接退出并指向文档（不留坏环境）
+- [x] `docs/rk3288.md`：三条硬约束、Mali-T764 能力、PC + 板子前端推流命令、换板建议
+
+真板待做：
+
+- [ ] 在 Firefly-RK3288 / Tinker Board 上跑一次 `rk3288-check.sh`，确认 `clinfo` 能列出 Mali-T764
+- [ ] 验证 gstreamer `mpph264enc` 在该镜像里可用（不同 Firefly 镜像插件差异大）
+- [ ] 确认 2 GB 版跑 OpenCV 720p 单路的实际帧率
+
+## 7. 其它待办
 
 - [ ] `--rknn 2.5.0` 分支只在 dry-run 里走过，真板要确认 2.5.0 的
       `rknn-toolkit-lite2` + `librknnrt.so` 与 2.3.2 互换时不会残留旧 .so

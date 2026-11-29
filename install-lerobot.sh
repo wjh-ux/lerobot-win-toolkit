@@ -334,6 +334,10 @@ case "$DISTRO_ID" in
 esac
 
 if [ "$ARCH" != "x86_64" ] && [ "$ARCH" != "aarch64" ]; then
+    case "$ARCH" in
+        armv7l|armv8l)
+            die "这是 32 位 ARM（$ARCH）。PyTorch 没有 armv7l 轮子，LeRobot 装不上；RK3288 用户跑 ./rk3288-check.sh 看替代方案" ;;
+    esac
     warn "非 x86_64/aarch64，PyTorch 可能没有对应轮子"
 fi
 

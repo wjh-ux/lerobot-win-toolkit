@@ -10,6 +10,7 @@ pip 装到一半失败、装完了不知道该敲什么命令、接了机械臂�
 | **Windows** | 在 Windows Server 2022（无 winget、无 git、无 GPU）上从零跑通全流程 |
 | **Linux** | 在 Ubuntu 22.04.5（x86_64，无 GPU）上跑通安装 / 自检 / 面板 / GPU 驱动管理 |
 | **RK3588** | 正点原子 ATK-DLRK3588（aarch64）：CPU 训练/控制 + Mali OpenCL + NPU(RKNN) 一条龙；脚本已过 dry-run，真板数据待填（见 [docs/rk3588.md](docs/rk3588.md)） |
+| **RK3288** | ❌ 不能跑 LeRobot（32 位 armv7l，PyTorch 没有轮子）：`rk3288-check.sh` 给判定与替代方案，见 [docs/rk3288.md](docs/rk3288.md) |
 
 两个 x86 平台的**菜单按键完全一致**，换系统不用重学；RK3588 上多两个键（`[n]` 三引擎自检、`[k]` NPU 工具）。
 
@@ -85,6 +86,21 @@ source rk3588-env.sh                     # 绑大核 + 线程数 + OpenCL 开关
 
 完整部署、模型转换、性能与踩坑见 **[docs/rk3588.md](docs/rk3588.md)**。
 
+### RK3288：先跑 `rk3288-check.sh`（本机跑不了）
+
+RK3288 是 32 位 ARM（armv7l），**PyTorch 不发布 armv7l 轮子**，conda-forge 也没有
+linux-armv7l 频道，所以 LeRobot 装不上——换镜像源、加 swap 都解决不了。脚本不假装能装：
+
+```bash
+chmod +x rk3288-check.sh
+./rk3288-check.sh          # 板卡/CPU/Mali/无NPU/可行性，一次说清
+./rk3288-check.sh --json /tmp/rk3288.json
+```
+
+推荐分工：**PC 跑 LeRobot 并接机械臂，RK3288 当相机/遥操作前端**（gstreamer 推流）；
+或者只用板子的 OpenCV + OpenCL 做采集。三条路径与换板建议见
+**[docs/rk3288.md](docs/rk3288.md)**。
+
 ## 关于管理员权限
 
 **全程不需要管理员权限。** 不是"尽量不用"，而是脚本里根本没有需要提权的操作：
@@ -146,6 +162,9 @@ Get-ChildItem .\*.ps1 | Unblock-File
 - **[RK3588 部署指南](docs/rk3588.md)** —— 正点原子 ATK-DLRK3588：三个引擎各跑什么、
   RKNN 三个版本怎么对齐、策略怎么从 PyTorch 走到 NPU、性能实测表与故障排查。
 
+- **[RK3288 兼容性说明](docs/rk3288.md)** —— 为什么 32 位 ARM 跑不了 LeRobot（附证据）、
+  板子还能做什么、PC + RK3288 前端的推流命令、换板建议。
+
 - **[TODO.md](TODO.md)** —— 已知限制与待验证项。这里如实记录哪些跑通了、哪些还没在
   真硬件上验证过（真机八步、驱动四项），不含"应该可以"这种话。
 
@@ -185,6 +204,13 @@ chmod +x lerobot-menu.sh install-lerobot.sh test-lerobot.sh
 | `rk3588/export_onnx.py` | 策略 checkpoint → ONNX + `.inputs.json`（归一化统计量） |
 | `rk3588/onnx2rknn.py` | ONNX → RKNN，**必须在 x86_64 Linux 上跑** |
 | `rk3588/rknn_bench.py` | 板端基准：单核时延、三核吞吐、单张图真推理 |
+
+### RK3288（armv7l）
+
+| 文件 | 作用 |
+|---|---|
+| `rk3288-check.sh` | 兼容性检查：板卡/CPU/Mali-T764/无 NPU/Python/torch，最后给"不能跑 LeRobot"的判定和替代路径 |
+| `docs/rk3288.md` | 三条硬约束的证据、还能做什么、PC + 板子前端的推流命令 |
 
 ```bash
 ./install-lerobot-rk3588.sh --dry-run
@@ -695,6 +721,15 @@ Linux 侧另外两条：
   x86 上做过 dry-run 与语法检查；真板实测表在 `docs/rk3588.md` 第 6 节（待填）。
 - **i8 量化没自动化**：多输入模型（state + 多相机）的校准数据 RKNN 不直接支持，
   本工具只保证 fp16 链路。
+
+**RK3288 是"判定 + 替代方案"，不是"支持"**：
+
+- 32 位 armv7l：PyPI 上 torch 的 armv7l 文件数为 **0**，piwheels 对 torch 全部是
+  `skip(binary only)`，conda-forge 没有 linux-armv7l 频道 → LeRobot 装不上，换源无效。
+- 板子本身能用：Mali-T764 的 OpenCL 给 OpenCV 做预处理；更实际的分工是
+  **PC 跑 LeRobot + 接机械臂，RK3288 当相机/遥操作前端**。
+- `rk3288-check.sh` 只做检查、不改系统；两个 `install-lerobot*.sh` 在 armv7l 上会直接
+  拒绝并指向 `docs/rk3288.md`，不会装到一半留个坏环境。
 
 **想帮忙关掉前两条？** 按 [真机验证清单](docs/hardware-verification.md) 走一遍，
 里面有每一步该看什么、该记录什么，以及一张可直接填的结果表。跑完把结果提 issue 或 PR，

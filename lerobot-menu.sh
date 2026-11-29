@@ -23,6 +23,7 @@ DRY_RUN=0
 # 菜单在 RK3588 上要多两个入口（三引擎自检、NPU 工具），GPU 菜单也要换说法：
 # 这里不是 NVIDIA 卡，装 nvidia 驱动那套按钮对 Mali 没有意义。
 RK3588=0
+RK3288=0
 RK_MODEL=""
 RK_VENDOR=""
 rk_detect() {
@@ -31,13 +32,17 @@ rk_detect() {
     [ -r /proc/device-tree/model ] && model=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)
     case "$compat$model" in
         *rk3588*|*RK3588*) RK3588=1 ;;
+        *rk3288*|*RK3288*) RK3288=1 ;;
     esac
+    # RK3288 是 32 位；就算设备树没写全，armv7l 也按 RK3288 这一档处理
+    case "$(uname -m)" in armv7l|armv8l) RK3288=1 ;; esac
     [ -n "$model" ] && RK_MODEL="$model"
     case "$model" in
         *ATK*|*atk*|*DLRK*|*dlrk*|*正点原子*) RK_VENDOR="正点原子 ALIENTEK" ;;
     esac
-    # 调试用：不在板子上时也能看 RK3588 版菜单
+    # 调试用：不在板子上时也能看 RK3588 / RK3288 版菜单
     [ "${LEROBOT_FORCE_RK3588:-0}" = "1" ] && { RK3588=1; RK_VENDOR="${RK_VENDOR:-正点原子 ALIENTEK}"; }
+    [ "${LEROBOT_FORCE_RK3288:-0}" = "1" ] && RK3288=1
 }
 rk_detect
 
@@ -443,6 +448,12 @@ action_install() {
     section "安装 / 修复环境"
     local extra=""
     [ "$DRY_RUN" -eq 1 ] && extra="--dry-run"
+    if [ "$RK3288" -eq 1 ] && [ "$RK3588" -eq 0 ]; then
+        warn "RK3288 是 32 位 ARM（armv7l），PyTorch 没有对应轮子，LeRobot 装不上"
+        info "这不是网络或镜像问题，换源也没用"
+        info "跑 [n] 看完整判定；替代方案见 docs/rk3288.md"
+        return 1
+    fi
     if [ "$RK3588" -eq 1 ]; then
         printf '  将调用 install-lerobot-rk3588.sh（aarch64：CPU + NPU 运行时 + OpenCL 核查）\n\n'
         run_local install-lerobot-rk3588.sh --env "$ENV_NAME" $extra
@@ -716,6 +727,10 @@ action_info() {
     if [ "$RK3588" -eq 1 ]; then
         section "NPU"
         action_npu_versions
+    elif [ "$RK3288" -eq 1 ]; then
+        section "RK3288"
+        info "armv7l / Mali-T764 / 无 NPU；LeRobot 不支持本机运行"
+        info "用 [n] 看完整判定，[g] 查 OpenCL"
     else
         section "GPU"
         action_gpu_detect
@@ -1207,6 +1222,13 @@ RCEOF
 }
 
 # ================================================================ RK3588
+action_rk3288_check() {
+    section "RK3288 兼容性检查"
+    info "RK3288：4×Cortex-A17（32 位 armv7l）、Mali-T764、没有 NPU。"
+    info "PyTorch 没有 armv7l 轮子，LeRobot 不能在本机跑；这里查清原因和还能做什么。"
+    run_local rk3288-check.sh "$@"
+}
+
 action_rk_check() {
     section "RK3588 三引擎自检"
     run_local rk3588-check.sh --env "$ENV_NAME" "$@"
@@ -1366,6 +1388,8 @@ show_menu() {
     printf '\n  %s================================================================%s\n' "$C_C" "$C_0"
     if [ "$RK3588" -eq 1 ]; then
         printf '            LeRobot 工具箱（RK3588）· 敲数字或字母\n'
+    elif [ "$RK3288" -eq 1 ]; then
+        printf '            LeRobot 工具箱（RK3288）· 本机不能跑 LeRobot\n'
     else
         printf '            LeRobot 工具箱（Linux）· 敲数字或字母\n'
     fi
@@ -1377,6 +1401,8 @@ show_menu() {
     fi
     if [ "$RK3588" -eq 1 ]; then
         printf '  板卡: %s   NPU 运行时: %s\n' "${RK_VENDOR:-Rockchip RK3588}" "$(rk_npu_version)"
+    elif [ "$RK3288" -eq 1 ]; then
+        printf '  板卡: Rockchip RK3288（armv7l，无 NPU）   %sLeRobot 不支持本机运行%s\n' "$C_Y" "$C_0"
     fi
     printf '\n   环境\n'
     printf '    [0] 安装 / 修复环境\n'
@@ -1386,6 +1412,9 @@ show_menu() {
         printf '    [g] Mali GPU / OpenCL 检查\n'
         printf '    [n] 三引擎自检（CPU/GPU/NPU）   %s← 装完先跑这个%s\n' "$C_D" "$C_0"
         printf '    [k] NPU 模型工具（ONNX→RKNN / 板端基准）\n'
+    elif [ "$RK3288" -eq 1 ]; then
+        printf '    [n] RK3288 兼容性检查   %s← 先看为什么不能跑、还能做什么%s\n' "$C_D" "$C_0"
+        printf '    [g] Mali-T764 / OpenCL 检查\n'
     else
         printf '    [g] GPU 与 NVIDIA 驱动   %s← 装驱动、切换 CPU/CUDA%s\n' "$C_D" "$C_0"
     fi
@@ -1408,8 +1437,11 @@ dispatch() {
         0) action_install ;;
         1) action_test ;;
         w|W) action_hw ;;
-        g|G) if [ "$RK3588" -eq 1 ]; then action_rk_gpu; else menu_gpu; fi; return ;;
-        n|N) action_rk_check ;;
+        g|G) if [ "$RK3588" -eq 1 ]; then action_rk_gpu
+              elif [ "$RK3288" -eq 1 ]; then action_rk3288_check --gpu-only
+              else menu_gpu; fi; return ;;
+        n|N) if [ "$RK3288" -eq 1 ] && [ "$RK3588" -eq 0 ]; then action_rk3288_check
+              else action_rk_check; fi ;;
         k|K) menu_npu; return ;;
         2) action_find_port ;;
         3) action_setup_motors ;;
