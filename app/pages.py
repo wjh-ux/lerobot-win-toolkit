@@ -772,7 +772,12 @@ class SettingsPage(ScrollPage):
 
     def on_theme(self, mode: str):
         """外部（--theme 参数/保存后）切换主题时，让三段按钮跟着走。"""
-        mapping = {"dark": self.btn_dark, "light": self.btn_light, "glass": self.btn_glass}
+        mapping = {
+            "dark": self.btn_dark,
+            "light": self.btn_light,
+            "glass": self.btn_glass,
+            "glass_light": self.btn_glass_light,
+        }
         btn = mapping.get(mode)
         if btn is not None and not btn.isChecked():
             btn.setChecked(True)
@@ -807,17 +812,21 @@ class SettingsPage(ScrollPage):
             self._row("仓库目录", "install-lerobot.ps1 等脚本所在目录。", repo_row, 380)
         )
 
-        theme_modes = ["dark", "light", "glass"]
+        theme_modes = ["dark", "light", "glass", "glass_light"]
         theme_index = theme_modes.index(s.theme) if s.theme in theme_modes else 0
-        self.btn_dark, self.btn_light, self.btn_glass, theme_box = segmented(
-            "深色", "浅色", "液态玻璃", checked=theme_index
-        )
+        (
+            self.btn_dark,
+            self.btn_light,
+            self.btn_glass,
+            self.btn_glass_light,
+            theme_box,
+        ) = segmented("深色", "浅色", "深色玻璃", "浅色玻璃", checked=theme_index)
         card.body.addWidget(
             self._row(
                 "主题",
-                "深色适合长时间干活，浅色适合演示，液态玻璃是半透明磨砂风格。",
+                "深色 / 浅色是纯色；两种玻璃主题有渐变背景、流动光斑和半透明卡片。",
                 theme_box,
-                260,
+                340,
             )
         )
 
@@ -877,7 +886,9 @@ class SettingsPage(ScrollPage):
         s = self.app.settings
         s.env_name = self.env_edit.text().strip() or "lerobot"
         s.repo_dir = Path(self.repo_edit.text().strip() or s.repo_dir)
-        if self.btn_glass.isChecked():
+        if self.btn_glass_light.isChecked():
+            s.theme = "glass_light"
+        elif self.btn_glass.isChecked():
             s.theme = "glass"
         elif self.btn_light.isChecked():
             s.theme = "light"

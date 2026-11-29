@@ -34,7 +34,15 @@ from PySide6.QtWidgets import (
 from core import EnvInfo, ProbeThread, Runner, Settings, child_env
 from pages import AboutPage, ArmPage, CheckPage, DataPage, InstallPage, OverviewPage, SettingsPage
 from terminal import TerminalPage
-from theme import DARK, GLASS, LIGHT, apply_theme as theme_apply, set_dark_title_bar
+from theme import (
+    DARK,
+    GLASS_DARK,
+    GLASS_LIGHT,
+    LIGHT,
+    AuroraRoot,
+    apply_theme as theme_apply,
+    set_dark_title_bar,
+)
 from widgets import BrandMark, LogPanel, NavItem, StatusChip, copy_to_clipboard, label, make_button
 
 
@@ -83,9 +91,12 @@ class MainWindow(QMainWindow):
     def __init__(self, start_page: str = "overview"):
         super().__init__()
         self.settings = Settings()
-        self.tokens = {"dark": DARK, "light": LIGHT, "glass": GLASS}.get(
-            self.settings.theme, DARK
-        )
+        self.tokens = {
+            "dark": DARK,
+            "light": LIGHT,
+            "glass": GLASS_DARK,
+            "glass_light": GLASS_LIGHT,
+        }.get(self.settings.theme, DARK)
         self.env = EnvInfo(name=self.settings.env_name)
         self.runner = Runner(self)
         self._on_line = None
@@ -106,8 +117,9 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ 结构
     def _build(self):
-        root = QWidget()
+        root = AuroraRoot(self.tokens)
         root.setObjectName("Root")
+        self.aurora_root = root
         outer = QHBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -260,6 +272,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "nav_items"):
             for item in self.nav_items.values():
                 item.refresh_icon()
+        if hasattr(self, "aurora_root"):
+            self.aurora_root.set_tokens(self.tokens)
         # 终端页的按钮/输入框是内联样式，换主题后要重新刷一遍
         for page in getattr(self, "pages", []):
             if hasattr(page, "apply_tokens"):

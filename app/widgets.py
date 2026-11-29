@@ -8,9 +8,18 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QGuiApplication, QTextCursor
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QGuiApplication,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QTextCursor,
+)
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QGraphicsDropShadowEffect,
     QHBoxLayout,
@@ -26,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from theme import render_icon
+from theme import css_color, render_icon
 
 
 def hline(parent=None) -> QFrame:
@@ -88,6 +97,27 @@ class Card(QFrame):
         if self.property("clickable") == "true" and event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
         super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):  # noqa: N802
+        # 玻璃主题：在卡片顶部叠一层高光（QSS 的 border-top 只能给一条边）
+        super().paintEvent(event)
+        tokens = getattr(QApplication.instance(), "_dsh_tokens", None)
+        if not tokens or not tokens.get("glass"):
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 17, 17)
+        painter.setClipPath(path)
+        grad = QLinearGradient(0, 0, 0, max(24.0, self.height() * 0.55))
+        top = css_color(tokens.get("sheen", "rgba(255,255,255,0.16)"))
+        grad.setColorAt(0.0, top)
+        fade = QColor(top)
+        fade.setAlpha(0)
+        grad.setColorAt(1.0, fade)
+        painter.fillRect(self.rect(), grad)
+        painter.end()
 
     def add_shadow(self, blur: int = 28, dy: int = 8, alpha: int = 70):
         effect = QGraphicsDropShadowEffect(self)
@@ -589,7 +619,7 @@ def make_button(text: str, cls: str = "secondary", height: int = 36, icon_name: 
             f"QPushButton:disabled{{background:#2A3242;color:#8B96AA;border-color:#2A3242;}}"
         )
     if icon_name:
-        from theme import render_icon
+        from theme import css_color, render_icon
 
         btn.setIcon(render_icon(icon_name, "#FFFFFF" if cls == "primary" else "#8FA3C8", 16))
         btn.setIconSize(QSize(16, 16))

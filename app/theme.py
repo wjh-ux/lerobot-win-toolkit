@@ -6,9 +6,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+import math
+
+from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap, QRadialGradient
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QWidget
 
 # ---------------------------------------------------------------- 颜色令牌
 DARK = {
@@ -59,7 +62,7 @@ LIGHT = {
     "shadow": "rgba(15, 30, 60, 0.10)",
 }
 
-GLASS = {
+GLASS_DARK = {
     "bg": "#0B1224",
     "sidebar": "rgba(12, 18, 32, 0.55)",
     "surface": "rgba(255, 255, 255, 0.07)",
@@ -82,6 +85,47 @@ GLASS = {
     "input_bg": "rgba(255, 255, 255, 0.06)",
     "shadow": "rgba(0, 0, 0, 0.55)",
     "glass": True,
+    "aurora": True,
+    "aurora_stops": [(0.0, "#070C1A"), (0.45, "#0E1730"), (1.0, "#1A1233")],
+    "aurora_blobs": [
+        "rgba(124, 199, 255, 0.38)",
+        "rgba(183, 156, 255, 0.32)",
+        "rgba(91, 231, 176, 0.20)",
+    ],
+    "sheen": "rgba(255, 255, 255, 0.16)",
+}
+
+GLASS_LIGHT = {
+    "bg": "#EDF2FC",
+    "sidebar": "rgba(255, 255, 255, 0.55)",
+    "surface": "rgba(255, 255, 255, 0.55)",
+    "surface_2": "rgba(255, 255, 255, 0.40)",
+    "surface_hover": "rgba(255, 255, 255, 0.78)",
+    "border": "rgba(255, 255, 255, 0.80)",
+    "border_soft": "rgba(255, 255, 255, 0.55)",
+    "text": "#152036",
+    "text_dim": "#33415C",
+    "muted": "#5C6B85",
+    "accent": "#3B7CFF",
+    "accent_hover": "#5B92FF",
+    "accent_soft": "rgba(59, 124, 255, 0.12)",
+    "violet": "#7C5CFF",
+    "success": "#0E9C67",
+    "warn": "#B57A16",
+    "danger": "#D93B3B",
+    "log_bg": "rgba(11, 15, 22, 0.90)",
+    "log_text": "#DCE6F7",
+    "input_bg": "rgba(255, 255, 255, 0.70)",
+    "shadow": "rgba(20, 40, 80, 0.14)",
+    "glass": True,
+    "aurora": True,
+    "aurora_stops": [(0.0, "#F4F7FF"), (0.5, "#E9F0FF"), (1.0, "#F4EDFF")],
+    "aurora_blobs": [
+        "rgba(124, 163, 255, 0.45)",
+        "rgba(199, 124, 255, 0.30)",
+        "rgba(91, 231, 200, 0.25)",
+    ],
+    "sheen": "rgba(255, 255, 255, 0.55)",
 }
 
 FONT = "'Microsoft YaHei UI', 'Segoe UI', 'PingFang SC', sans-serif"
@@ -91,12 +135,7 @@ MONO = "'Cascadia Mono', 'Consolas', 'JetBrains Mono', monospace"
 def qss(tokens: dict) -> str:
     t = tokens
     glass = bool(t.get("glass"))
-    root_bg = (
-        "qlineargradient(x1:0, y1:0, x2:1, y2:1,"
-        " stop:0 #0A1024, stop:0.45 #121A33, stop:1 #1D1538)"
-        if glass
-        else t["bg"]
-    )
+    root_bg = "transparent" if glass else t["bg"]
     content_bg = "transparent" if glass else t["bg"]
     card_bg = (
         "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
@@ -106,6 +145,8 @@ def qss(tokens: dict) -> str:
     )
     card_border = "rgba(255, 255, 255, 0.18)" if glass else t["border"]
     card_radius = 18 if glass else 14
+    card_top = f"border-top: 1px solid {t.get('sheen', card_border)};" if glass else ""
+    nav_color = t["text_dim"] if glass else t["muted"]
     soft_bg = "rgba(255, 255, 255, 0.06)" if glass else t["surface_2"]
     soft_border = "rgba(255, 255, 255, 0.10)" if glass else t["border_soft"]
     soft_radius = 14 if glass else 12
@@ -135,6 +176,7 @@ QWidget {{
 QFrame[class="card"] {{
     background: {card_bg};
     border: 1px solid {card_border};
+    {card_top}
     border-radius: {card_radius}px;
 }}
 QFrame[class="card"][clickable="true"]:hover {{
@@ -215,7 +257,7 @@ QToolButton#NavItem {{
     border: 1px solid transparent;
     border-radius: 9px;
     padding: 0 12px;
-    color: {t['muted']};
+    color: {nav_color};
     text-align: left;
     font-size: 13px;
     min-height: 38px;
@@ -396,8 +438,17 @@ def icon(name: str, color: str, size: int = 20) -> QIcon:
 
 
 def apply_theme(app, mode: str) -> dict:
-    tokens = {"dark": DARK, "light": LIGHT, "glass": GLASS}.get(mode, DARK)
+    tokens = {
+        "dark": DARK,
+        "light": LIGHT,
+        "glass": GLASS_DARK,
+        "glass_light": GLASS_LIGHT,
+    }.get(mode, DARK)
     app.setStyleSheet(qss(tokens))
+    try:
+        app._dsh_tokens = tokens
+    except Exception:
+        pass
     return tokens
 
 
@@ -419,6 +470,93 @@ def set_dark_title_bar(window, dark: bool = True) -> None:
                 ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(c), ctypes.sizeof(c))
     except Exception:
         pass
+
+
+def css_color(spec) -> QColor:
+    """把 #RRGGBB / rgba(r,g,b,a) 统一转成 QColor。
+
+    Qt 的 QColor 不认 CSS 的 rgba() 字符串（会得到 invalid/黑色），
+    而令牌里大量用 rgba() 表达半透明，所以这里自己解析。
+    """
+    s = str(spec).strip()
+    if s.startswith("rgba(") and s.endswith(")"):
+        parts = [p.strip() for p in s[5:-1].split(",")]
+        if len(parts) == 4:
+            try:
+                return QColor(
+                    int(float(parts[0])),
+                    int(float(parts[1])),
+                    int(float(parts[2])),
+                    int(float(parts[3]) * 255),
+                )
+            except ValueError:
+                pass
+    if s.startswith("rgb(") and s.endswith(")"):
+        parts = [p.strip() for p in s[4:-1].split(",")]
+        if len(parts) == 3:
+            try:
+                return QColor(int(float(parts[0])), int(float(parts[1])), int(float(parts[2])))
+            except ValueError:
+                pass
+    return QColor(s)
+
+
+class AuroraRoot(QWidget):
+    """主窗口背景：玻璃主题下画缓慢移动的光斑；普通主题就是纯色底。"""
+
+    def __init__(self, tokens: dict, parent=None):
+        super().__init__(parent)
+        self.setObjectName("Root")
+        self.tokens = tokens
+        self._phase = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start()
+
+    def _tick(self):
+        if not self.tokens.get("aurora"):
+            return
+        self._phase += 0.0045  # 一圈大约 55 秒，够慢
+        self.update()
+
+    def set_tokens(self, tokens: dict):
+        self.tokens = tokens
+        self.update()
+
+    def paintEvent(self, event):  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect())
+        t = self.tokens
+        if not t.get("aurora"):
+            painter.fillRect(self.rect(), QColor(t.get("bg", "#0B0E14")))
+            return
+        base = QLinearGradient(0, 0, rect.width(), rect.height())
+        for pos, col in t.get("aurora_stops", []):
+            base.setColorAt(float(pos), QColor(col))
+        painter.fillRect(self.rect(), base)
+        span = max(rect.width(), rect.height())
+        for i, col in enumerate(t.get("aurora_blobs", [])):
+            c = css_color(col)
+            cx = rect.width() * (
+                0.5 + 0.40 * math.sin(self._phase * (0.9 + i * 0.21) + i * 2.0)
+            )
+            cy = rect.height() * (
+                0.5 + 0.34 * math.cos(self._phase * (0.7 + i * 0.17) + i * 1.3)
+            )
+            radius = span * (0.42 + 0.05 * math.sin(self._phase * 0.8 + i))
+            grad = QRadialGradient(QPointF(cx, cy), radius)
+            grad.setColorAt(0.0, c)
+            mid = QColor(c)
+            mid.setAlpha(int(c.alpha() * 0.45))
+            grad.setColorAt(0.55, mid)
+            edge = QColor(c)
+            edge.setAlpha(0)
+            grad.setColorAt(1.0, edge)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(QPointF(cx, cy), radius, radius)
 
 
 def shadow_color(tokens: dict) -> QColor:
