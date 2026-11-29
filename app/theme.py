@@ -235,7 +235,9 @@ def qss(tokens: dict) -> str:
     soft_bg = "rgba(255, 255, 255, 0.06)" if glass else t["surface_2"]
     soft_border = "rgba(255, 255, 255, 0.10)" if glass else t["border_soft"]
     soft_radius = 14 if glass else 12
-    sidebar_bg = "rgba(10, 16, 28, 0.50)" if glass else t["sidebar"]
+    # 深浅玻璃的 sidebar 色各自在 token 里（暗 rgba(12,18,32,.55) / 浅 rgba(255,255,255,.55)），
+    # 这里别再写死深色，否则浅色玻璃侧栏发黑。
+    sidebar_bg = t["sidebar"]
     return f"""
 * {{
     font-family: {FONT};
