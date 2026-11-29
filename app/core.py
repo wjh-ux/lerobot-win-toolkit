@@ -31,7 +31,7 @@ class Settings:
         self._data: dict = {}
         try:
             if self.PATH.exists():
-                self._data = json.loads(self.PATH.read_text(encoding="utf-8"))
+                self._data = json.loads(self.PATH.read_text(encoding="utf-8-sig"))
         except Exception:
             self._data = {}
 
@@ -84,6 +84,15 @@ class Settings:
     @hf_mirror.setter
     def hf_mirror(self, v: bool):
         self.set("hf_mirror", v)
+
+    @property
+    def link_mode(self) -> str:
+        """open = 直接开浏览器；copy = 只复制链接（浏览器有权限冲突时用）。"""
+        return self.get("link_mode", "open")
+
+    @link_mode.setter
+    def link_mode(self, v: str):
+        self.set("link_mode", v)
 
 
 # ---------------------------------------------------------------- 环境

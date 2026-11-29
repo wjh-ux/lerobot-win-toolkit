@@ -804,6 +804,18 @@ class SettingsPage(ScrollPage):
         card.body.addWidget(
             self._row("HuggingFace 镜像", "下载模型/数据集走国内镜像。", self.mirror_cb)
         )
+
+        self.link_open_btn, self.link_copy_btn, link_box = segmented(
+            "直接打开", "仅复制", 0 if s.link_mode == "open" else 1
+        )
+        card.body.addWidget(
+            self._row(
+                "链接打开方式",
+                "浏览器和本程序的权限不一致时（Edge 以管理员运行会弹提示），选「仅复制」。",
+                link_box,
+                200,
+            )
+        )
         self.add(card)
 
         card2 = Card(spacing=6)
@@ -842,6 +854,7 @@ class SettingsPage(ScrollPage):
         s.repo_dir = Path(self.repo_edit.text().strip() or s.repo_dir)
         s.theme = "dark" if self.btn_dark.isChecked() else "light"
         s.hf_mirror = self.mirror_cb.isChecked()
+        s.link_mode = "open" if self.link_open_btn.isChecked() else "copy"
         self.app.apply_theme(s.theme)
         self.app.refresh_env()
         self.app.toast("设置已保存")
@@ -934,11 +947,15 @@ class AboutPage(ScrollPage):
         self.col.addStretch(1)
 
     def _open(self, url: str):
+        from widgets import copy_to_clipboard
+
+        if self.app.settings.link_mode == "copy":
+            copy_to_clipboard(url)
+            self.app.toast("链接已复制，粘贴到浏览器打开")
+            return
         status = open_url(url)
         if status == "copied":
             self.app.toast("已复制链接：本程序以管理员运行，直接开浏览器会弹权限冲突")
         elif status == "failed":
-            from widgets import copy_to_clipboard
-
             copy_to_clipboard(url)
             self.app.toast("打开失败，链接已复制到剪贴板")

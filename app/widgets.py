@@ -36,6 +36,16 @@ def hline(parent=None) -> QFrame:
     return line
 
 
+def passthrough_mouse(widget: QWidget) -> None:
+    """让卡片里的子控件不截获鼠标事件。
+
+    QLabel/QFrame 默认也能接收鼠标事件，点在文字或图标上时父级 QFrame 收不到
+    release，clicked 就不触发——表现就是「点了没反应」。子控件统一放行即可。
+    """
+    for child in widget.findChildren(QWidget):
+        child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+
 def label(text: str, cls: str = "", parent=None) -> QLabel:
     lb = QLabel(text, parent)
     if cls:
@@ -65,6 +75,14 @@ class Card(QFrame):
         self.body = QVBoxLayout(self)
         self.body.setContentsMargins(padding, padding, padding, padding)
         self.body.setSpacing(spacing)
+
+    def mousePressEvent(self, event):  # noqa: N802
+        # 必须接受 press，Qt 才会把同一次点击的 release 继续送给这个控件；
+        # 只重写 mouseReleaseEvent 的话，点在卡片上等于点了个寂寞。
+        if self.property("clickable") == "true" and event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):  # noqa: N802
         if self.property("clickable") == "true" and event.button() == Qt.MouseButton.LeftButton:
@@ -220,6 +238,13 @@ class LinkRow(QFrame):
         chevron.setFixedSize(16, 16)
         chevron.setPixmap(render_icon("chevron", "#7F8BA3", 16))
         lay.addWidget(chevron)
+        passthrough_mouse(self)
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
@@ -262,6 +287,7 @@ class ActionTile(Card):
         row.addWidget(chevron, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.body.addLayout(row)
+        passthrough_mouse(self)
 
 
 class PageHeader(QWidget):
@@ -494,7 +520,7 @@ class Toast(QLabel):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.hide)
 
-    def show_message(self, text: str, ms: int = 2000):
+    def show_message(self, text: str, ms: int = 3500):
         self.setText(text)
         self.adjustSize()
         parent = self.parentWidget()
