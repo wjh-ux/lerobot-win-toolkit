@@ -1,4 +1,4 @@
-# LeRobot 一键安装工具箱（Windows / Linux）
+# LeRobot 一键安装工具箱（Windows / Linux / RK3588）
 
 把 [LeRobot](https://github.com/huggingface/lerobot) 从"一堆命令"变成"敲个数字"。
 
@@ -9,8 +9,9 @@ pip 装到一半失败、装完了不知道该敲什么命令、接了机械臂�
 |---|---|
 | **Windows** | 在 Windows Server 2022（无 winget、无 git、无 GPU）上从零跑通全流程 |
 | **Linux** | 在 Ubuntu 22.04.5（x86_64，无 GPU）上跑通安装 / 自检 / 面板 / GPU 驱动管理 |
+| **RK3588** | 正点原子 ATK-DLRK3588（aarch64）：CPU 训练/控制 + Mali OpenCL + NPU(RKNN) 一条龙；脚本已过 dry-run，真板数据待填（见 [docs/rk3588.md](docs/rk3588.md)） |
 
-两个平台的**菜单按键完全一致**，换系统不用重学。
+两个 x86 平台的**菜单按键完全一致**，换系统不用重学；RK3588 上多两个键（`[n]` 三引擎自检、`[k]` NPU 工具）。
 
 > English: [README.en.md](README.en.md)
 
@@ -53,6 +54,36 @@ chmod +x lerobot-menu.sh install-lerobot.sh test-lerobot.sh
 ./install-lerobot.sh              # 安装（自动检测 GPU、镜像降级）
 ./test-lerobot.sh --hw            # 自检（含串口/相机/标定）
 ```
+
+### RK3588（正点原子 ATK-DLRK3588）：跑 `install-lerobot-rk3588.sh`
+
+板子是 aarch64，torch 没有 CUDA 版可选，NPU 要单独装运行时，所以用单独的安装脚本
+（镜像、conda、Miniforge 全换成 aarch64 地址）：
+
+```bash
+chmod +x install-lerobot-rk3588.sh rk3588-check.sh rk3588-env.sh
+./install-lerobot-rk3588.sh --dry-run    # 只看计划
+./install-lerobot-rk3588.sh              # 装：CPU + NPU 运行时 + OpenCL 核查
+
+source rk3588-env.sh                     # 绑大核 + 线程数 + OpenCL 开关
+./rk3588-check.sh                        # 三引擎自检：CPU / GPU / NPU
+```
+
+装完菜单会自动切换成 RK3588 版（多 `[n]` 三引擎自检、`[k]` NPU 工具）：
+
+```bash
+./lerobot-menu.sh
+```
+
+三个引擎的分工先讲清楚，免得装完发现预期不对：
+
+| 引擎 | 用途 | 说明 |
+|---|---|---|
+| CPU | 控制、训练、数据读写 | A76×4 + A55×4，torch 用 aarch64 CPU 轮子 |
+| GPU | OpenCV OpenCL 预处理 | Mali-G610，**PyTorch 用不上**（没有 CUDA/Mali 后端） |
+| NPU | RKNN 策略推理 | 6 TOPS，策略要先导 ONNX 再转 RKNN |
+
+完整部署、模型转换、性能与踩坑见 **[docs/rk3588.md](docs/rk3588.md)**。
 
 ## 关于管理员权限
 
@@ -112,6 +143,9 @@ Get-ChildItem .\*.ps1 | Unblock-File
 - **[真机验证清单](docs/hardware-verification.md)** —— 接上机械臂后按这个走一遍，
   能验证本工具尚未在硬件上确认的部分（标定、双摄配置、控制频率）。
 
+- **[RK3588 部署指南](docs/rk3588.md)** —— 正点原子 ATK-DLRK3588：三个引擎各跑什么、
+  RKNN 三个版本怎么对齐、策略怎么从 PyTorch 走到 NPU、性能实测表与故障排查。
+
 - **[TODO.md](TODO.md)** —— 已知限制与待验证项。这里如实记录哪些跑通了、哪些还没在
   真硬件上验证过（真机八步、驱动四项），不含"应该可以"这种话。
 
@@ -139,6 +173,23 @@ chmod +x lerobot-menu.sh install-lerobot.sh test-lerobot.sh
 ./lerobot-menu.sh                   # 打开面板
 ./install-lerobot.sh --dry-run      # 或直接用安装脚本
 ./test-lerobot.sh                   # 装完自检
+```
+
+### RK3588（aarch64）
+
+| 文件 | 作用 |
+|---|---|
+| `install-lerobot-rk3588.sh` | 安装：aarch64 CPU 版 torch + librknnrt/rknn-lite2 + ffmpeg + OpenCL 核查 |
+| `rk3588-check.sh` | 三引擎自检（CPU/GPU/NPU），`--model` 顺便测 NPU 时延 |
+| `rk3588-env.sh` | `source` 后生效：线程数、`lerobot-rk` 绑大核、`rk-soc` / `rk-npu-load` / `rk-temp` |
+| `rk3588/export_onnx.py` | 策略 checkpoint → ONNX + `.inputs.json`（归一化统计量） |
+| `rk3588/onnx2rknn.py` | ONNX → RKNN，**必须在 x86_64 Linux 上跑** |
+| `rk3588/rknn_bench.py` | 板端基准：单核时延、三核吞吐、单张图真推理 |
+
+```bash
+./install-lerobot-rk3588.sh --dry-run
+./install-lerobot-rk3588.sh
+source rk3588-env.sh && ./rk3588-check.sh
 ```
 
 面板长这样：
@@ -601,6 +652,15 @@ conda 和 git 都不用预装，加 `-AutoInstallPrereqs` 会走清华镜像自�
 - 系统依赖走 apt，需要 sudo；脚本只在 `sudo -n` 通过时自动装，否则打印手动命令
 - 可选：NVIDIA 显卡（脚本会检测并推荐 CUDA 版，详见 `[g]`）
 
+**RK3588（正点原子 ATK-DLRK3588）**
+
+- Ubuntu 20.04/22.04 arm64（Rockchip 厂商内核 5.10.x），内核带 NPU（`/dev/rknpu`）和
+  Mali（`/dev/mali0`）驱动
+- 磁盘剩余 ≥ 10 GB；8 GB 内存建议加 8 GB swap（训练时）
+- 不需要 NVIDIA 驱动；NPU 运行时由安装脚本装（`librknnrt.so` + `rknn-toolkit-lite2`）
+- 模型转换推荐在 x86_64 Linux 上做（`rknn-toolkit2` 2.3+ 也有 aarch64 轮子，
+  但它要求 numpy≤1.26 / torch≤2.2，与 LeRobot 环境冲突，需要单独建环境）
+
 conda 不用预装，脚本会自动装 Miniforge（清华镜像优先）。
 HTTP 工具按 `curl` → `wget` → `python3` 三级回退，Ubuntu 22.04 默认没有 curl 也能跑。
 
@@ -621,6 +681,17 @@ Linux 侧另外两条：
   `-open` 模块能否加载、卸载后桌面是否正常，都还没确认。
 - **自由终端 `[t]`**：用真实可执行的环境目录验证过变量注入（`CONDA_PREFIX` / `PATH` /
   `python` 解析都对），但没在真正的 conda 环境里跑过 `lerobot-*` 命令。
+
+**RK3588 另外几条**（都是平台限制，不是脚本没写）：
+
+- **PyTorch 用不了 Mali GPU**：没有 CUDA/ROCm，PyTorch 上游也没有 Mali 后端。
+  GPU 只用于 OpenCV OpenCL 预处理；网络推理走 NPU。
+- **NPU 不是"装上就加速"**：LeRobot 的策略要先 `export_onnx.py` 导出、再在 x86 上
+  `onnx2rknn.py` 转换，板子才能跑。PyTorch 不会自动落到 NPU 上。
+- **没在真板上跑完整安装**：apt/conda/pip/RKNN 逻辑按 Rockchip 与正点原子文档写，
+  x86 上做过 dry-run 与语法检查；真板实测表在 `docs/rk3588.md` 第 6 节（待填）。
+- **i8 量化没自动化**：多输入模型（state + 多相机）的校准数据 RKNN 不直接支持，
+  本工具只保证 fp16 链路。
 
 **想帮忙关掉前两条？** 按 [真机验证清单](docs/hardware-verification.md) 走一遍，
 里面有每一步该看什么、该记录什么，以及一张可直接填的结果表。跑完把结果提 issue 或 PR，

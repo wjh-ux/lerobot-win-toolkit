@@ -91,3 +91,34 @@ LeRobot 的硬依赖是 Python ≥3.12 + PyTorch。OpenWrt 环境下：
 - [ ] 开源模块 `-open` 在 30/40 系上能正常加载（Secure Boot 关掉的前提下）
 - [ ] V100 / GTX 10 系选开源时被正确纠正为闭源
 - [ ] 卸载后能正常回退到 nouveau，桌面不黑屏
+
+## 5. RK3588 / 正点原子 ATK-DLRK3588（新增，未在真板验证）
+
+| 目标 | 状态 |
+|---|---|
+| 安装脚本 `install-lerobot-rk3588.sh` | ✅ 语法检查 + x86 Git Bash 下 `--dry-run` 全流程走通（含 aarch64 镜像、conda、torch 钉版本、NPU 分支）；❌ 未在 aarch64 真板跑 |
+| 三引擎自检 `rk3588-check.sh` | ✅ `--simulate` / `--json` / `--cpu-only` 等分支验过；❌ 真板的 torch GFLOPS、OpenCL 加速比、NPU 时延未采 |
+| NPU 工具链 `rk3588/*.py` | ✅ 三个工具通过 `py_compile`、参数解析、侧车数据结构单测；❌ 没有在真 NPU 上跑过 `.rknn` |
+| 菜单集成 | ✅ 非 RK3588 平台菜单与原来一致（回归验证）；✅ `LEROBOT_FORCE_RK3588=1` 下 RK3588 菜单与 NPU 子菜单渲染正常 |
+| 文档 `docs/rk3588.md` | ✅ 已写（含三引擎分工、版本对齐、故障排查、待填实测表） |
+
+真板上要按顺序做的事：
+
+- [ ] `cat /proc/device-tree/model` 看正点原子的型号字符串；若不含 `ATK`/`DLRK`，
+      补进 `lerobot-menu.sh` 的 `rk_detect` 与 `install-lerobot-rk3588.sh` 的 `BOARD_VENDOR` 判断
+- [ ] `./install-lerobot-rk3588.sh` 完整安装，记录耗时、体积、哪些 apt 包名在镜像里不存在
+- [ ] `./rk3588-check.sh` 三段结果，填 `docs/rk3588.md` 第 6 节的实测表
+- [ ] 确认 torch 是 2.11.x（aarch64 CPU 轮子），`import torchcodec` 不报 `libavcodec.so.62`
+- [ ] 真机 `cv2.ocl.haveOpenCL()` 是否为 True（libmali 版本差异大，已知有段错误案例）
+- [ ] 训练一个 ACT → `export_onnx.py` → x86 上 `onnx2rknn.py` → `rknn_bench.py`；
+      记录 ACT 是否遇到 `Unsupported op`，遇到的是哪个
+- [ ] 接 SO-101 + 相机跑 `lerobot-record`，记录控制频率与 CPU 占用（绑大核前后各一次）
+- [ ] 满负荷温度、是否降频，补进第 5.3 节
+
+## 6. 其它待办
+
+- [ ] `--rknn 2.5.0` 分支只在 dry-run 里走过，真板要确认 2.5.0 的
+      `rknn-toolkit-lite2` + `librknnrt.so` 与 2.3.2 互换时不会残留旧 .so
+- [ ] 多相机策略（2 路以上）的 ONNX → RKNN 转换未验证；`export_onnx.py` 支持任意路，
+      但 RKNN 的量化/内存表现未知
+- [ ] Windows 侧没有 RK3588 相关改动（也不需要）

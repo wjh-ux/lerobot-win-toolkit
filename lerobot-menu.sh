@@ -19,6 +19,41 @@ ENV_NAME="lerobot"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DRY_RUN=0
 
+# ---------------------------------------------------------------- 板卡识别
+# 菜单在 RK3588 上要多两个入口（三引擎自检、NPU 工具），GPU 菜单也要换说法：
+# 这里不是 NVIDIA 卡，装 nvidia 驱动那套按钮对 Mali 没有意义。
+RK3588=0
+RK_MODEL=""
+RK_VENDOR=""
+rk_detect() {
+    local compat="" model=""
+    [ -r /proc/device-tree/compatible ] && compat=$(tr -d '\0' < /proc/device-tree/compatible 2>/dev/null || true)
+    [ -r /proc/device-tree/model ] && model=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)
+    case "$compat$model" in
+        *rk3588*|*RK3588*) RK3588=1 ;;
+    esac
+    [ -n "$model" ] && RK_MODEL="$model"
+    case "$model" in
+        *ATK*|*atk*|*DLRK*|*dlrk*|*正点原子*) RK_VENDOR="正点原子 ALIENTEK" ;;
+    esac
+    # 调试用：不在板子上时也能看 RK3588 版菜单
+    [ "${LEROBOT_FORCE_RK3588:-0}" = "1" ] && { RK3588=1; RK_VENDOR="${RK_VENDOR:-正点原子 ALIENTEK}"; }
+}
+rk_detect
+
+rk_npu_version() {
+    local f v=""
+    for f in /usr/lib/librknnrt.so /usr/lib/aarch64-linux-gnu/librknnrt.so /usr/local/lib/librknnrt.so; do
+        [ -f "$f" ] || continue
+        # 只认 "librknnrt version: x.y.z"，别抓 .so 里第三方库的版本号
+        v=$(tr -c '[:print:]' '\n' < "$f" 2>/dev/null \
+            | grep -oE 'librknnrt version: *[0-9]+\.[0-9]+\.[0-9]+' \
+            | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -1 || true)
+        break
+    done
+    printf '%s' "${v:-未装}"
+}
+
 # ---------------------------------------------------------------- 输出
 C_0=$'\033[0m'; C_R=$'\033[31m'; C_G=$'\033[32m'; C_Y=$'\033[33m'
 C_C=$'\033[36m'; C_D=$'\033[90m'
@@ -406,10 +441,15 @@ run_local() {
 
 action_install() {
     section "安装 / 修复环境"
-    printf '  将调用 install-lerobot.sh（自动检测 GPU、镜像降级）\n\n'
     local extra=""
     [ "$DRY_RUN" -eq 1 ] && extra="--dry-run"
-    run_local install-lerobot.sh --env "$ENV_NAME" $extra
+    if [ "$RK3588" -eq 1 ]; then
+        printf '  将调用 install-lerobot-rk3588.sh（aarch64：CPU + NPU 运行时 + OpenCL 核查）\n\n'
+        run_local install-lerobot-rk3588.sh --env "$ENV_NAME" $extra
+    else
+        printf '  将调用 install-lerobot.sh（自动检测 GPU、镜像降级）\n\n'
+        run_local install-lerobot.sh --env "$ENV_NAME" $extra
+    fi
     ENV_PREFIX="$(find_env_prefix || true)"
     [ -n "$ENV_PREFIX" ] && PY_BIN="${ENV_PREFIX}/bin/python"
 }
@@ -673,8 +713,13 @@ action_info() {
         printf '\n  关键包：\n'
         "$PY_BIN" -m pip list 2>/dev/null | grep -aiE '^torch|^torchvision|^numpy|^opencv|^feetech|^datasets' | sed 's/^/    /'
     fi
-    section "GPU"
-    action_gpu_detect
+    if [ "$RK3588" -eq 1 ]; then
+        section "NPU"
+        action_npu_versions
+    else
+        section "GPU"
+        action_gpu_detect
+    fi
     section "标定文件"
     local cal; cal=$(calib_root)
     if [ -d "$cal" ]; then find "$cal" -name '*.json' 2>/dev/null | sed 's/^/    /' || true
@@ -1161,22 +1206,189 @@ RCEOF
     ok "已退出终端"
 }
 
+# ================================================================ RK3588
+action_rk_check() {
+    section "RK3588 三引擎自检"
+    run_local rk3588-check.sh --env "$ENV_NAME" "$@"
+}
+
+action_rk_gpu() {
+    section "Mali GPU / OpenCL"
+    info "RK3588 上是 Mali-G610，没有 NVIDIA 驱动可装；这里查的是 OpenCL 能不能用。"
+    run_local rk3588-check.sh --env "$ENV_NAME" --gpu-only
+    printf '\n  %sOpenCL 不可用时的处理：%s\n' "$C_D" "$C_0"
+    printf '    %s1. ls /dev/mali0                  # 内核 Mali 驱动在不在%s\n' "$C_D" "$C_0"
+    printf '    %s2. sudo apt install clinfo && clinfo -l%s\n' "$C_D" "$C_0"
+    printf '    %s3. ls /etc/OpenCL/vendors/        # 应有 mali.icd%s\n' "$C_D" "$C_0"
+    printf '    %s4. 实在不行关掉： source rk3588-env.sh && rk-opencl off%s\n' "$C_D" "$C_0"
+}
+
+action_npu_versions() {
+    section "NPU 驱动 / 运行时版本"
+    if [ -e /dev/rknpu ]; then ok "/dev/rknpu 在"; else err "/dev/rknpu 不在（内核没带 NPU 驱动）"; fi
+
+    local drv=""
+    if [ -r /sys/kernel/debug/rknpu/version ]; then
+        drv=$(cat /sys/kernel/debug/rknpu/version 2>/dev/null || true)
+    elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+        drv=$(sudo -n cat /sys/kernel/debug/rknpu/version 2>/dev/null || true)
+    fi
+    [ -n "$drv" ] && ok "驱动: $drv" || info "驱动版本读不到（sudo cat /sys/kernel/debug/rknpu/version）"
+
+    local f
+    for f in /usr/lib/librknnrt.so /usr/lib/aarch64-linux-gnu/librknnrt.so /usr/local/lib/librknnrt.so; do
+        [ -f "$f" ] || continue
+        ok "librknnrt: $f（$(rk_npu_version)）"
+        break
+    done
+
+    if [ -n "$PY_BIN" ] && [ -x "$PY_BIN" ]; then
+        local lv
+        lv=$("$PY_BIN" - <<'PY' 2>/dev/null
+from importlib.metadata import version
+try:
+    print(version("rknn-toolkit-lite2"))
+except Exception:
+    try:
+        import os, rknnlite
+        print(open(os.path.join(os.path.dirname(rknnlite.__file__), "VERSION")).read().strip())
+    except Exception:
+        pass
+PY
+)
+        [ -n "$lv" ] && ok "rknn-toolkit-lite2: $lv" || warn "rknn-toolkit-lite2 没装"
+    else
+        info "环境没装，装完再看 lite2 版本"
+    fi
+
+    local nf=""
+    for d in /sys/class/devfreq/fdab0000.npu /sys/class/devfreq/*.npu; do
+        [ -d "$d" ] || continue
+        nf="$(( $(cat "$d/cur_freq" 2>/dev/null || echo 0) / 1000000 )) MHz"
+        break
+    done
+    [ -n "$nf" ] && ok "NPU 频率: $nf"
+}
+
+action_npu_export() {
+    need_env || return 1
+    section "导出 ONNX（策略 checkpoint -> ONNX）"
+    info "checkpoint 可以是目录，也可以是 Hub 上的 repo id（如 lerobot/act_aloha_sim...）"
+    local ckpt out
+    ckpt=$(ask "checkpoint 路径 / Hub id" "") || return 1
+    [ -n "$ckpt" ] || { warn "没填，取消"; return 1; }
+    out=$(ask "输出 ONNX 路径" "act.onnx") || return 1
+    [ -n "$out" ] || out="act.onnx"
+    run "$PY_BIN" "$SCRIPT_DIR/rk3588/export_onnx.py" --policy "$ckpt" --out "$out"
+}
+
+action_npu_convert() {
+    section "ONNX -> RKNN"
+    if [ "$(uname -m)" != "x86_64" ]; then
+        warn "板子上转换要单独建环境：rknn-toolkit2 要求 numpy<=1.26 / torch<=2.2"
+        info "直接装进 LeRobot 环境会把 numpy 2.x / torch 2.11 降级，整个环境废掉"
+        printf '\n  推荐：x86_64 PC 或 Rockchip 官方 docker 里转\n'
+        printf '    pip install rknn-toolkit2==2.3.2\n'
+        printf '    python rk3588/onnx2rknn.py --onnx act.onnx --out act.rknn --sidecar act.inputs.json\n\n'
+        printf '  一定要在板子上转（2.3+ 有 aarch64 轮子，慢、吃内存）：\n'
+        printf '    conda create -n rknn python=3.10 && conda activate rknn\n'
+        printf '    pip install rknn-toolkit2==2.3.2\n'
+        printf '    python rk3588/onnx2rknn.py ...\n\n'
+        if ! python3 -c 'import rknn' >/dev/null 2>&1; then
+            info "当前 python3 里没有 rknn，先按上面建环境"
+            return 0
+        fi
+        warn "当前 python3 能 import rknn，继续 —— 确认它不是 LeRobot 那个环境"
+    fi
+
+    local onnx out side py
+    onnx=$(ask "ONNX 路径" "act.onnx") || return 1
+    [ -f "$onnx" ] || { err "找不到 $onnx"; return 1; }
+    out=$(ask "输出 RKNN 路径" "${onnx%.onnx}.rknn") || return 1
+    [ -n "$out" ] || out="${onnx%.onnx}.rknn"
+    side=$(ask "侧车 JSON（可留空）" "") || return 1
+    py=$(command -v python3 2>/dev/null || true)
+    [ -n "$py" ] || { err "没有 python3"; return 1; }
+
+    if [ -n "$side" ] && [ -f "$side" ]; then
+        run "$py" "$SCRIPT_DIR/rk3588/onnx2rknn.py" --onnx "$onnx" --out "$out" --sidecar "$side"
+    else
+        run "$py" "$SCRIPT_DIR/rk3588/onnx2rknn.py" --onnx "$onnx" --out "$out"
+    fi
+}
+
+action_npu_bench() {
+    need_env || return 1
+    section "板端 NPU 基准"
+    local model side thr
+    model=$(ask "rknn 模型路径" "") || return 1
+    [ -f "$model" ] || { err "找不到 $model"; return 1; }
+    side=$(ask "侧车 JSON（回车=同名 .inputs.json）" "${model%.rknn}.inputs.json") || return 1
+    [ -f "$side" ] || side=""
+    thr=$(ask "并行会话数（1=单核，3=三核吞吐）" "1") || return 1
+
+    local args=(--model "$model" --iters 100 --threads "${thr:-1}")
+    [ -n "$side" ] && args+=(--sidecar "$side")
+    run "$PY_BIN" "$SCRIPT_DIR/rk3588/rknn_bench.py" "${args[@]}"
+}
+
+menu_npu() {
+    while true; do
+        clear 2>/dev/null || true
+        printf '\n  %s================================================================%s\n' "$C_C" "$C_0"
+        printf '            RK3588 NPU 工具（RKNN）\n'
+        printf '  %s================================================================%s\n' "$C_C" "$C_0"
+        printf '  运行时: %s   %s\n\n' "$(rk_npu_version)" "${RK_MODEL:-RK3588}"
+        printf '    [1] 导出 ONNX（策略 checkpoint -> ONNX，可在板子上跑）\n'
+        printf '    [2] ONNX -> RKNN（得在 x86_64 PC 上跑，板子转不了）\n'
+        printf '    [3] 板端基准 / 单张图推理（.rknn）\n'
+        printf '    [4] 查看 NPU 驱动与运行时版本\n'
+        printf '    [q] 返回主菜单\n\n'
+
+        local k
+        k=$(ask "请输入") || return 0
+        [ -z "$k" ] && continue
+        case "$k" in
+            1) action_npu_export ;;
+            2) action_npu_convert ;;
+            3) action_npu_bench ;;
+            4) action_npu_versions ;;
+            q|Q) return 0 ;;
+            *) err "没有这个选项: $k" ;;
+        esac
+        pause_menu
+    done
+}
+
 # ================================================================ 主菜单
 show_menu() {
     clear 2>/dev/null || true
     printf '\n  %s================================================================%s\n' "$C_C" "$C_0"
-    printf '            LeRobot 工具箱（Linux）· 敲数字或字母\n'
+    if [ "$RK3588" -eq 1 ]; then
+        printf '            LeRobot 工具箱（RK3588）· 敲数字或字母\n'
+    else
+        printf '            LeRobot 工具箱（Linux）· 敲数字或字母\n'
+    fi
     printf '  %s================================================================%s\n' "$C_C" "$C_0"
     if [ -n "$ENV_PREFIX" ]; then
         printf '  环境: %s -> %s\n' "$ENV_NAME" "$ENV_PREFIX"
     else
         printf '  环境: %s -> %s未安装%s\n' "$ENV_NAME" "$C_R" "$C_0"
     fi
+    if [ "$RK3588" -eq 1 ]; then
+        printf '  板卡: %s   NPU 运行时: %s\n' "${RK_VENDOR:-Rockchip RK3588}" "$(rk_npu_version)"
+    fi
     printf '\n   环境\n'
     printf '    [0] 安装 / 修复环境\n'
     printf '    [1] 软件环境自检\n'
     printf '    [w] 硬件检查（串口/相机/标定）\n'
-    printf '    [g] GPU 与 NVIDIA 驱动   %s← 装驱动、切换 CPU/CUDA%s\n' "$C_D" "$C_0"
+    if [ "$RK3588" -eq 1 ]; then
+        printf '    [g] Mali GPU / OpenCL 检查\n'
+        printf '    [n] 三引擎自检（CPU/GPU/NPU）   %s← 装完先跑这个%s\n' "$C_D" "$C_0"
+        printf '    [k] NPU 模型工具（ONNX→RKNN / 板端基准）\n'
+    else
+        printf '    [g] GPU 与 NVIDIA 驱动   %s← 装驱动、切换 CPU/CUDA%s\n' "$C_D" "$C_0"
+    fi
     printf '\n   机械臂准备（按顺序做一次）\n'
     printf '    [2] 查找串口\n'
     printf '    [3] 设置电机 ID\n'
@@ -1196,7 +1408,9 @@ dispatch() {
         0) action_install ;;
         1) action_test ;;
         w|W) action_hw ;;
-        g|G) menu_gpu; return ;;
+        g|G) if [ "$RK3588" -eq 1 ]; then action_rk_gpu; else menu_gpu; fi; return ;;
+        n|N) action_rk_check ;;
+        k|K) menu_npu; return ;;
         2) action_find_port ;;
         3) action_setup_motors ;;
         4) action_calibrate ;;

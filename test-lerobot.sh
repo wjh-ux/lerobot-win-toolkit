@@ -163,16 +163,29 @@ else
 fi
 
 torchinfo="$("$PY" -c 'import torch;print(torch.__version__, torch.cuda.is_available())' 2>/dev/null)"
+ARCH="$(uname -m)"
 if [ -n "$torchinfo" ]; then
     tv="${torchinfo% *}"; cu="${torchinfo#* }"
     if [ "$cu" = "True" ]; then
         gpu="$("$PY" -c 'import torch;print(torch.cuda.get_device_name(0))' 2>/dev/null)"
         res "PyTorch / CUDA" "PASS" "torch $tv  GPU: $gpu"
+    elif [ "$ARCH" = "aarch64" ]; then
+        # aarch64（RK3588）上本来就没有 CUDA，这不是问题：训练走 CPU，推理走 NPU
+        res "PyTorch / CUDA" "PASS" "torch $tv  CPU 版（aarch64，无 CUDA 属正常）"
     else
         res "PyTorch / CUDA" "WARN" "torch $tv  CUDA 不可用（只能 CPU）"
     fi
 else
     res "PyTorch / CUDA" "FAIL" "import torch 失败"
+fi
+
+# RK3588 上顺手看一眼 Mali OpenCL；详细的三引擎检查在 rk3588-check.sh
+if [ "$ARCH" = "aarch64" ] && [ -e /dev/mali0 ]; then
+    if "$PY" -c 'import cv2,sys;sys.exit(0 if cv2.ocl.haveOpenCL() else 1)' >/dev/null 2>&1; then
+        res "Mali OpenCL" "PASS" "cv2 可用 OpenCL"
+    else
+        res "Mali OpenCL" "WARN" "OpenCL 不可用（能用，但相机预处理只能走 CPU）"
+    fi
 fi
 
 hf="${HF_ENDPOINT:-$(grep -a '^export HF_ENDPOINT' "$HOME/.bashrc" 2>/dev/null | tail -1 | cut -d= -f2)}"
