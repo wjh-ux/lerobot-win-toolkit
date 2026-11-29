@@ -34,6 +34,7 @@ powershell -ExecutionPolicy Bypass -File .\app\run-gui.ps1 -Check           # �
 | 自检 | 软件 8 项 / 硬件 3 项，调 `test-lerobot.ps1 -Json` 解析成表格，PASS/WARN/FAIL 计数 |
 | 机械臂 | 找串口 → 设 ID → 标定 → 相机检测，四步卡片；校准文件可打开/删除 |
 | 数据与训练 | 遥操作、录制、回放、训练、推理，每条命令的参数都可以直接改 |
+| 终端 | 内嵌 PowerShell（ConPTY）：真终端，颜色/提示符/需要回车的交互命令都能用；自动带上 LeRobot 环境的 PATH |
 | 设置 | 环境名、仓库目录、深色/浅色主题、HF 镜像、链接打开方式；诊断信息一键复制 |
 
 链接打开方式有三档：**直接打开**（默认，走系统浏览器）、**应用内打开**（QtWebEngine

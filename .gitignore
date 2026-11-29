@@ -37,3 +37,6 @@ app/open-url.log
 app/_open_tmp.cmd
 app/dbg.log
 app/click.log
+
+app/term.log
+app/dbg.log

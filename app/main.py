@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from core import EnvInfo, ProbeThread, Runner, Settings, child_env
 from pages import AboutPage, ArmPage, CheckPage, DataPage, InstallPage, OverviewPage, SettingsPage
+from terminal import TerminalPage
 from theme import DARK, LIGHT, apply_theme as theme_apply, set_dark_title_bar
 from widgets import BrandMark, LogPanel, NavItem, StatusChip, copy_to_clipboard, label, make_button
 
@@ -124,6 +125,7 @@ class MainWindow(QMainWindow):
             CheckPage(self),
             ArmPage(self),
             DataPage(self),
+            TerminalPage(self),
             SettingsPage(self),
             AboutPage(self),
         ]
@@ -183,6 +185,7 @@ class MainWindow(QMainWindow):
             ("check", "自检", "check"),
             ("arm", "机械臂", "arm"),
             ("data", "数据与训练", "layers"),
+            ("terminal", "终端", "terminal"),
             ("settings", "设置", "sliders"),
             ("about", "关于", "info"),
         ]
@@ -237,6 +240,9 @@ class MainWindow(QMainWindow):
         for i, page in enumerate(self.pages):
             if page.key == key:
                 self.stack.setCurrentIndex(i)
+                if hasattr(self, "log"):
+                    # 终端页不需要底部命令日志，把空间让给终端
+                    self.log.setVisible(key != "terminal")
                 if key in self.nav_items:
                     self.nav_items[key].setChecked(True)
                     self.nav_items[key].refresh_icon()

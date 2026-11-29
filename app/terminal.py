@@ -1,0 +1,394 @@
+"""内嵌终端：ConPTY（pywinpty）+ pyte 解析 + 自绘。
+
+不是「输入框 + 日志」，而是真正的伪终端：PowerShell 的提示符、颜色、进度条、
+需要回车的交互命令（lerobot-find-port 之类）都能用。
+
+依赖：pywinpty（Windows 专用）、pyte、wcwidth。没装时页面会提示安装命令。
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+try:
+    import pyte
+    from winpty import PtyProcess
+
+    PTY_OK = True
+except Exception:  # noqa: BLE001
+    PTY_OK = False
+    pyte = None  # type: ignore[assignment]
+    PtyProcess = None  # type: ignore[assignment]
+
+
+# pyte 的颜色名 -> 16 色
+PALETTE = {
+    "default": "#C9D3E3",
+    "black": "#1B2333",
+    "red": "#FF6B6B",
+    "green": "#3DDC97",
+    "brown": "#F5B424",
+    "blue": "#5B8CFF",
+    "magenta": "#C792EA",
+    "cyan": "#4FD1C5",
+    "white": "#E8EDF7",
+}
+BG_PALETTE = {
+    "default": "#0B0F16",
+    "black": "#000000",
+    "red": "#5A1E1E",
+    "green": "#14523B",
+    "brown": "#5A4210",
+    "blue": "#1B2A5A",
+    "magenta": "#3E2450",
+    "cyan": "#123F3C",
+    "white": "#3A4356",
+}
+
+
+def fg_color(name: str, bold: bool = False) -> QColor:
+    base = PALETTE.get(name.replace("bright", ""), PALETTE["default"])
+    c = QColor(base)
+    if bold:
+        c = c.lighter(118)
+    if name.startswith("bright"):
+        c = c.lighter(135)
+    return c
+
+
+def bg_color(name: str) -> QColor:
+    if name == "default":
+        return QColor(BG_PALETTE["default"])
+    return QColor(BG_PALETTE.get(name.replace("bright", ""), BG_PALETTE["default"]))
+
+
+class PtySession(QObject):
+    updated = Signal()
+    exited = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.proc = None
+        self.screen = None
+        self.stream = None
+        self._alive = False
+
+    def start(self, rows: int, cols: int, cwd: str, env: dict):
+        self.stop()
+        self.screen = pyte.Screen(cols, rows)
+        self.screen.set_mode(pyte.modes.LNM)
+        self.stream = pyte.Stream(self.screen)
+        cmd = "powershell.exe -NoLogo -NoProfile"
+        self.proc = PtyProcess.spawn(cmd, cwd=cwd, env=env, dimensions=(rows, cols))
+        self._alive = True
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _reader(self):
+        while self._alive and self.proc is not None:
+            try:
+                data = self.proc.read(4096)
+            except EOFError:
+                break
+            except Exception:
+                break
+            if not data:
+                break
+            try:
+                self.stream.feed(data)
+            except Exception:
+                pass
+            self.updated.emit()
+        self._alive = False
+        self.exited.emit()
+
+    def write(self, text: str):
+        if self._alive and self.proc is not None:
+            try:
+                self.proc.write(text)
+            except Exception:
+                pass
+
+    def resize(self, rows: int, cols: int):
+        if self.screen is not None:
+            try:
+                self.screen.resize(rows, cols)
+            except Exception:
+                pass
+        if self.proc is not None:
+            try:
+                self.proc.setwinsize(rows, cols)
+            except Exception:
+                pass
+
+    def stop(self):
+        self._alive = False
+        if self.proc is not None:
+            try:
+                self.proc.terminate()
+            except Exception:
+                pass
+            self.proc = None
+
+
+class TerminalView(QWidget):
+    """把 pyte 的屏幕缓冲画出来，并把键盘输入写进 pty。"""
+
+    def __init__(self, session: PtySession, parent=None):
+        super().__init__(parent)
+        self.session = session
+        self.font = QFont("Cascadia Mono")
+        if not self.font.exactMatch():
+            self.font = QFont("Consolas")
+        self.font.setPointSize(11)
+        self.fm = QFontMetrics(self.font)
+        self.cw = max(6, self.fm.horizontalAdvance("M"))
+        self.ch = max(10, self.fm.height())
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(30)
+        self._timer.timeout.connect(self.update)
+
+    def attach(self):
+        self.session.updated.connect(self._on_update)
+
+    def _on_update(self):
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def _size_chars(self) -> tuple[int, int]:
+        cols = max(20, self.width() // self.cw)
+        rows = max(5, self.height() // self.ch)
+        return rows, cols
+
+    def resizeEvent(self, event):  # noqa: N802
+        rows, cols = self._size_chars()
+        self.session.resize(rows, cols)
+        super().resizeEvent(event)
+
+    def paintEvent(self, event):  # noqa: N802
+        from PySide6.QtGui import QPainter
+
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#0B0F16"))
+        screen = self.session.screen
+        if screen is None:
+            painter.setPen(QColor("#7F8BA3"))
+            painter.setFont(self.font)
+            painter.drawText(12, 24, "终端还没启动")
+            return
+        painter.setFont(self.font)
+        ascent = self.fm.ascent()
+        for y in range(min(screen.lines, self.height() // self.ch + 1)):
+            row = screen.buffer[y]
+            x = 0
+            while x < screen.columns:
+                cell = row[x]
+                fg = cell.fg
+                bg = cell.bg
+                bold = bool(cell.bold)
+                start = x
+                text = []
+                while x < screen.columns:
+                    c = row[x]
+                    if c.fg != fg or c.bg != bg or bool(c.bold) != bold:
+                        break
+                    ch = c.data
+                    text.append(ch if ch else " ")
+                    x += 1
+                if bg != "default":
+                    painter.fillRect(
+                        int(start * self.cw),
+                        int(y * self.ch),
+                        int((x - start) * self.cw),
+                        int(self.ch),
+                        bg_color(bg),
+                    )
+                painter.setPen(fg_color(fg, bold))
+                painter.drawText(
+                    int(start * self.cw),
+                    int(y * self.ch + ascent),
+                    "".join(text),
+                )
+        # 光标
+        if self.hasFocus() and self.session._alive:
+            cx = int(screen.cursor.x * self.cw)
+            cy = int(screen.cursor.y * self.ch)
+            painter.fillRect(cx, cy, self.cw, self.ch, QColor(255, 255, 255, 60))
+
+    # ---- 键输入
+    KEYS = {
+        Qt.Key.Key_Return: "\r",
+        Qt.Key.Key_Enter: "\r",
+        Qt.Key.Key_Backspace: "\x7f",
+        Qt.Key.Key_Tab: "\t",
+        Qt.Key.Key_Escape: "\x1b",
+        Qt.Key.Key_Up: "\x1b[A",
+        Qt.Key.Key_Down: "\x1b[B",
+        Qt.Key.Key_Right: "\x1b[C",
+        Qt.Key.Key_Left: "\x1b[D",
+        Qt.Key.Key_Home: "\x1b[H",
+        Qt.Key.Key_End: "\x1b[F",
+        Qt.Key.Key_Delete: "\x1b[3~",
+        Qt.Key.Key_PageUp: "\x1b[5~",
+        Qt.Key.Key_PageDown: "\x1b[6~",
+    }
+
+    def keyPressEvent(self, event):  # noqa: N802
+        if event.matches(Qt.Key.Combination.Copy):  # Ctrl+Shift+C / Ctrl+C 有选区时
+            selected = self.selectedText()
+            if selected:
+                QGuiApplication.clipboard().setText(selected)
+                return
+        if event.matches(Qt.Key.Combination.Paste):
+            self.session.write(QGuiApplication.clipboard().text().replace("\n", "\r"))
+            return
+        mods = event.modifiers()
+        key = event.key()
+        if mods & Qt.KeyboardModifier.ControlModifier:
+            name = {
+                Qt.Key.Key_C: "\x03",
+                Qt.Key.Key_D: "\x04",
+                Qt.Key.Key_L: "\x0c",
+                Qt.Key.Key_Z: "\x1a",
+                Qt.Key.Key_A: "\x01",
+                Qt.Key.Key_E: "\x05",
+                Qt.Key.Key_U: "\x15",
+                Qt.Key.Key_K: "\x0b",
+                Qt.Key.Key_W: "\x17",
+            }.get(key)
+            if name:
+                self.session.write(name)
+                return
+        if key in self.KEYS:
+            self.session.write(self.KEYS[key])
+            return
+        text = event.text()
+        if text:
+            self.session.write(text)
+            return
+
+    def mousePressEvent(self, event):  # noqa: N802
+        self.setFocus()
+        super().mousePressEvent(event)
+
+    def selectedText(self) -> str:  # noqa: N802
+        return ""
+
+
+class TerminalPage(QWidget):
+    key = "terminal"
+
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        self.setStyleSheet("background: #0B0F16;")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(18, 14, 18, 14)
+        outer.setSpacing(10)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        title = QLabel("终端")
+        title.setStyleSheet("color: #E8EDF7; font-size: 18px; font-weight: 600;")
+        bar.addWidget(title)
+        self.chip = QLabel("未启动")
+        self.chip.setStyleSheet(
+            "color: #8B96AA; background: rgba(138,150,172,0.10); border-radius: 9px;"
+            "padding: 3px 10px; font-size: 11px;"
+        )
+        bar.addWidget(self.chip)
+        bar.addStretch(1)
+
+        btn_restart = QPushButton("重启会话")
+        btn_clear = QPushButton("清屏")
+        btn_paste = QPushButton("粘贴")
+        btn_copy = QPushButton("复制全部")
+        for b in (btn_restart, btn_clear, btn_paste, btn_copy):
+            b.setFixedHeight(30)
+            b.setStyleSheet(
+                "QPushButton{background:#141924;border:1px solid #232C3D;color:#C9D3E3;"
+                "border-radius:7px;padding:0 12px;}QPushButton:hover{border-color:#5B8CFF;}"
+            )
+            bar.addWidget(b)
+        outer.addLayout(bar)
+
+        self.session = PtySession(self)
+        self.view = TerminalView(self.session)
+        outer.addWidget(self.view, 1)
+
+        self.hint = QLabel("")
+        self.hint.setStyleSheet("color: #7F8BA3; font-size: 11px;")
+        outer.addWidget(self.hint)
+
+        btn_restart.clicked.connect(self.start_session)
+        btn_clear.clicked.connect(lambda: self.session.write("clear\r"))
+        btn_paste.clicked.connect(self.paste)
+        btn_copy.clicked.connect(self.copy_all)
+
+        if not PTY_OK:
+            self.hint.setText("缺少 pywinpty / pyte：pip install pywinpty pyte wcwidth")
+        else:
+            QTimer.singleShot(200, self.start_session)
+
+    # ---- 会话
+    def _env(self) -> dict:
+        from core import child_env
+
+        env = child_env(self.app.settings.hf_mirror)
+        prefix = self.app.env.prefix
+        if prefix:
+            scripts = str(prefix / "Scripts")
+            env["PATH"] = scripts + os.pathsep + env.get("PATH", "")
+            env["CONDA_PREFIX"] = str(prefix)
+            env["CONDA_DEFAULT_ENV"] = self.app.env.name
+        env["TERM"] = "xterm-256color"
+        return env
+
+    def start_session(self):
+        if not PTY_OK:
+            return
+        self.session.stop()
+        try:
+            self.session.start(30, 100, str(self.app.settings.repo_dir), self._env())
+        except Exception as e:  # noqa: BLE001
+            self.hint.setText(f"启动失败：{e}")
+            self.chip.setText("启动失败")
+            return
+        self.view.attach()
+        self.chip.setText("PowerShell 会话")
+        self.chip.setStyleSheet(
+            "color: #3DDC97; background: rgba(61,220,151,0.12); border-radius: 9px;"
+            "padding: 3px 10px; font-size: 11px;"
+        )
+        self.hint.setText("提示：Ctrl+V 粘贴，Ctrl+C 中断；这里就是仓库目录，lerobot-* 命令可直接敲")
+        QTimer.singleShot(150, self.view.setFocus)
+
+    def paste(self):
+        text = QGuiApplication.clipboard().text()
+        if text:
+            self.session.write(text.replace("\n", "\r"))
+            self.view.setFocus()
+
+    def copy_all(self):
+        screen = self.session.screen
+        if not screen:
+            return
+        lines = [line.rstrip() for line in screen.display]
+        QGuiApplication.clipboard().setText("\n".join(lines))
+        self.app.toast("终端内容已复制")
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        self.view.setFocus()
+        if not self.session._alive:
+            self.start_session()
+
+    def on_env(self, info):
+        pass
