@@ -142,8 +142,10 @@ class Card(QFrame):
         path = QPainterPath()
         path.addRoundedRect(rect, 17, 17)
         painter.setClipPath(path)
+        intensity = float(tokens.get("intensity", 1.0))
         grad = QLinearGradient(0, 0, 0, max(24.0, self.height() * 0.55))
         top = css_color(tokens.get("sheen", "rgba(255,255,255,0.16)"))
+        top.setAlpha(max(0, min(255, int(top.alpha() * intensity))))
         grad.setColorAt(0.0, top)
         fade = QColor(top)
         fade.setAlpha(0)
@@ -151,7 +153,7 @@ class Card(QFrame):
         painter.fillRect(self.rect(), grad)
 
         # 斜向光带：像玻璃反射的一束光
-        streak_alpha = int(tokens.get("streak_alpha", 24))
+        streak_alpha = int(tokens.get("streak_alpha", 24) * intensity)
         if streak_alpha > 0:
             streak = QLinearGradient(0, 0, self.width() * 0.9, self.height() * 0.8)
             streak.setColorAt(0.0, QColor(255, 255, 255, streak_alpha))
@@ -160,7 +162,7 @@ class Card(QFrame):
             painter.fillRect(self.rect(), streak)
 
         # 细磨砂噪点，避免大片纯色发"塑料"
-        noise_alpha = int(tokens.get("noise_alpha", 0))
+        noise_alpha = int(tokens.get("noise_alpha", 0) * intensity)
         if noise_alpha > 0:
             painter.setOpacity(min(0.5, noise_alpha / 120.0))
             painter.drawTiledPixmap(self.rect(), _noise_pixmap())
@@ -683,8 +685,15 @@ class BouncyButton(QPushButton):
         self._anim.setEndValue(target)
         self._anim.start()
 
+    def _animated(self) -> bool:
+        return bool(getattr(QApplication.instance(), "_dsh_animated", True))
+
     def mousePressEvent(self, event):  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self.isEnabled()
+            and self._animated()
+        ):
             self._press_rect = QRect(self.geometry())
             self._run(self._scaled_rect(0.96), 90, QEasingCurve.Type.OutCubic)
         super().mousePressEvent(event)
@@ -693,7 +702,10 @@ class BouncyButton(QPushButton):
         base = self._press_rect
         self._press_rect = None
         if base is not None:
-            self._run(base, 240, QEasingCurve.Type.OutBack)
+            if self._animated():
+                self._run(base, 240, QEasingCurve.Type.OutBack)
+            else:
+                self.setGeometry(base)
         super().mouseReleaseEvent(event)
 
     def paintEvent(self, event):  # noqa: N802
@@ -855,7 +867,8 @@ class SegmentedControl(InnerShadowFrame):
         if not self.buttons:
             return
         target = self._target()
-        if animate and self._thumb_rect.width() > 0:
+        animated = bool(getattr(QApplication.instance(), "_dsh_animated", True))
+        if animate and animated and self._thumb_rect.width() > 0:
             self._anim.stop()
             self._anim.setStartValue(self._thumb_rect)
             self._anim.setEndValue(target)

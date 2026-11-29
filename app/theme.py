@@ -425,6 +425,27 @@ QLineEdit#LogInput {{
     font-size: 12px;
 }}
 
+QSlider::groove:horizontal {{
+    height: 6px;
+    background: {t['border_soft']};
+    border-radius: 3px;
+}}
+QSlider::sub-page:horizontal {{
+    background: {t['accent']};
+    border-radius: 3px;
+}}
+QSlider::handle:horizontal {{
+    width: 16px;
+    height: 16px;
+    margin: -6px 0;
+    border-radius: 8px;
+    background: {t['accent']};
+    border: 2px solid rgba(255,255,255,0.55);
+}}
+QSlider::handle:horizontal:hover {{
+    background: {t['accent_hover']};
+}}
+
 QProgressBar {{
     background: {t['border_soft']};
     border: none;
@@ -700,8 +721,10 @@ class AuroraRoot(QWidget):
             base.setColorAt(float(pos), c)
         painter.fillRect(self.rect(), base)
         span = max(rect.width(), rect.height())
+        intensity = float(t.get("intensity", 1.0))
         for i, col in enumerate(t.get("aurora_blobs", [])):
             c = css_color(col)
+            c.setAlpha(max(0, min(255, int(c.alpha() * intensity))))
             cx = rect.width() * (
                 0.5 + 0.50 * math.sin(self._phase * (0.80 + i * 0.19) + i * 2.0)
             )

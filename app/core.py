@@ -94,6 +94,65 @@ class Settings:
     def link_mode(self, v: str):
         self.set("link_mode", v)
 
+    # ---- 高级选项
+    @property
+    def glass_intensity(self) -> float:
+        try:
+            return max(0.3, min(1.8, float(self.get("glass_intensity", 1.0))))
+        except Exception:
+            return 1.0
+
+    @glass_intensity.setter
+    def glass_intensity(self, v: float):
+        self.set("glass_intensity", round(float(v), 2))
+
+    @property
+    def window_transparency(self) -> int:
+        """0-40：越大越透（亚克力 tint 越淡）。"""
+        try:
+            return max(0, min(40, int(self.get("window_transparency", 12))))
+        except Exception:
+            return 12
+
+    @window_transparency.setter
+    def window_transparency(self, v: int):
+        self.set("window_transparency", int(v))
+
+    @property
+    def animations(self) -> bool:
+        return bool(self.get("animations", True))
+
+    @animations.setter
+    def animations(self, v: bool):
+        self.set("animations", bool(v))
+
+    @property
+    def terminal_font(self) -> int:
+        try:
+            return max(9, min(16, int(self.get("terminal_font", 11))))
+        except Exception:
+            return 11
+
+    @terminal_font.setter
+    def terminal_font(self, v: int):
+        self.set("terminal_font", int(v))
+
+    @property
+    def hf_endpoint(self) -> str:
+        return str(self.get("hf_endpoint", ""))
+
+    @hf_endpoint.setter
+    def hf_endpoint(self, v: str):
+        self.set("hf_endpoint", str(v).strip())
+
+    @property
+    def http_proxy(self) -> str:
+        return str(self.get("http_proxy", ""))
+
+    @http_proxy.setter
+    def http_proxy(self, v: str):
+        self.set("http_proxy", str(v).strip())
+
 
 # ---------------------------------------------------------------- 环境
 @dataclass
@@ -257,13 +316,29 @@ def lerobot_exe(cmd: str, env: EnvInfo) -> Path | None:
     return exe if exe.exists() else None
 
 
+_ENV_OPTIONS = {"endpoint": "", "proxy": ""}
+
+
+def set_env_options(endpoint: str = "", proxy: str = "") -> None:
+    """高级选项里的 HF 端点 / 代理，统一注入所有子进程。"""
+    _ENV_OPTIONS["endpoint"] = (endpoint or "").strip()
+    _ENV_OPTIONS["proxy"] = (proxy or "").strip()
+
+
 def child_env(hf_mirror: bool = True) -> dict:
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
     env["PYTHONNOUSERSITE"] = "1"
-    if hf_mirror:
+    endpoint = _ENV_OPTIONS.get("endpoint", "")
+    if endpoint:
+        env["HF_ENDPOINT"] = endpoint
+    elif hf_mirror:
         env["HF_ENDPOINT"] = "https://hf-mirror.com"
+    proxy = _ENV_OPTIONS.get("proxy", "")
+    if proxy:
+        for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+            env[key] = proxy
     env.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     return env
 

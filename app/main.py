@@ -31,8 +31,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import EnvInfo, ProbeThread, Runner, Settings, child_env
-from pages import AboutPage, ArmPage, CheckPage, DataPage, InstallPage, OverviewPage, SettingsPage
+from core import EnvInfo, ProbeThread, Runner, Settings, child_env, set_env_options
+from pages import (
+    AboutPage,
+    AdvancedPage,
+    ArmPage,
+    CheckPage,
+    DataPage,
+    InstallPage,
+    OverviewPage,
+    SettingsPage,
+)
 from terminal import TerminalPage
 from theme import (
     DARK,
@@ -95,6 +104,7 @@ class MainWindow(QMainWindow):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.settings = Settings()
+        set_env_options(self.settings.hf_endpoint, self.settings.http_proxy)
         self.tokens = {
             "dark": DARK,
             "light": LIGHT,
@@ -145,6 +155,7 @@ class MainWindow(QMainWindow):
             DataPage(self),
             TerminalPage(self),
             SettingsPage(self),
+            AdvancedPage(self),
             AboutPage(self),
         ]
         for page in self.pages:
@@ -205,6 +216,7 @@ class MainWindow(QMainWindow):
             ("data", "数据与训练", "layers"),
             ("terminal", "终端", "terminal"),
             ("settings", "设置", "sliders"),
+            ("advanced", "高级", "zap"),
             ("about", "关于", "info"),
         ]
         for key, text, icon_name in items:
@@ -278,20 +290,32 @@ class MainWindow(QMainWindow):
                 item.refresh_icon()
         if hasattr(self, "aurora_root"):
             self.aurora_root.set_tokens(self.tokens)
+        # 高级选项：玻璃浓度 / 动画开关
+        try:
+            self.tokens["intensity"] = self.settings.glass_intensity
+        except Exception:
+            pass
+        try:
+            app._dsh_animated = self.settings.animations
+        except Exception:
+            pass
         # 终端页的按钮/输入框是内联样式，换主题后要重新刷一遍
         for page in getattr(self, "pages", []):
             if hasattr(page, "apply_tokens"):
                 page.apply_tokens(self.tokens)
             if hasattr(page, "on_theme"):
                 page.on_theme(mode)
+            if hasattr(page, "apply_font"):
+                page.apply_font(self.settings.terminal_font)
         # 玻璃主题：窗口不透明 = 玻璃效果白做。用亚克力模糊让桌面透出来。
         try:
             self.setWindowOpacity(1.0)
             glass_mode = mode.startswith("glass")
+            alpha = max(40, 200 - self.settings.window_transparency * 4)
             enable_acrylic(
                 self,
                 color=self.tokens.get("bg", "#0B1224"),
-                alpha=150 if glass_mode else 0,
+                alpha=alpha if glass_mode else 0,
                 enabled=glass_mode,
             )
         except Exception:

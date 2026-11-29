@@ -167,6 +167,15 @@ class TerminalView(QWidget):
         self.sel_end: tuple[int, int] | None = None
         self.selecting = False
 
+    def apply_font_size(self, size: int):
+        self.font.setPointSize(max(9, min(16, int(size))))
+        self.fm = QFontMetrics(self.font)
+        self.cw = max(6, self.fm.horizontalAdvance("M"))
+        self.ch = max(10, self.fm.height())
+        rows, cols = self._size_chars()
+        self.session.resize(rows, cols)
+        self.update()
+
     def attach(self):
         self.session.updated.connect(self._on_update)
 
@@ -558,6 +567,9 @@ class TerminalPage(QWidget):
             self.session.write(text + "\r")
             self.view.setFocus()
         self.input.setFocus()
+
+    def apply_font(self, size: int):
+        self.view.apply_font_size(size)
 
     def paste(self):
         text = QGuiApplication.clipboard().text()

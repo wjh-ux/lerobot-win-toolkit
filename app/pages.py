@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QSlider,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -740,6 +742,143 @@ class DataPage(ScrollPage):
         self.app.run_command(
             ps_script("lerobot-menu.ps1", "v"), "数据集工具", interactive=True, clear=True
         )
+
+
+# ---------------------------------------------------------------- 高级
+class AdvancedPage(ScrollPage):
+    key = "advanced"
+
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        s = app.settings
+
+        header = PageHeader(
+            "高级选项", "玻璃强度、窗口透明度、动画、终端字号，以及网络代理和维护入口。"
+        )
+        self.btn_save = make_button("保存并应用", "primary", 36, "check")
+        self.btn_save.clicked.connect(self.save)
+        header.actions.addWidget(self.btn_save)
+        self.add(header)
+
+        card = Card(spacing=8)
+        card.body.addWidget(label("界面", "SectionTitle"))
+
+        self.sl_intensity = QSlider(Qt.Orientation.Horizontal)
+        self.sl_intensity.setRange(40, 160)
+        self.sl_intensity.setValue(int(s.glass_intensity * 100))
+        self.lb_intensity = label(f"{self.sl_intensity.value()}%", "muted")
+        self.lb_intensity.setFixedWidth(48)
+        self.sl_intensity.valueChanged.connect(
+            lambda v: self.lb_intensity.setText(f"{v}%")
+        )
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addWidget(self.sl_intensity, 1)
+        row.addWidget(self.lb_intensity)
+        card.body.addWidget(
+            self._row("玻璃浓度", "光斑 / 反光带 / 噪点的整体强度，100% 为默认。", row, 340)
+        )
+
+        self.sl_alpha = QSlider(Qt.Orientation.Horizontal)
+        self.sl_alpha.setRange(0, 40)
+        self.sl_alpha.setValue(s.window_transparency)
+        self.lb_alpha = label(str(self.sl_alpha.value()), "muted")
+        self.lb_alpha.setFixedWidth(48)
+        self.sl_alpha.valueChanged.connect(lambda v: self.lb_alpha.setText(str(v)))
+        row2 = QHBoxLayout()
+        row2.setSpacing(10)
+        row2.addWidget(self.sl_alpha, 1)
+        row2.addWidget(self.lb_alpha)
+        card.body.addWidget(
+            self._row("窗口透明度", "0 最实、40 最透（亚克力 tint 浓度）。", row2, 340)
+        )
+
+        self.cb_anim = QCheckBox("启用按钮回弹 / 滑块滑动动画")
+        self.cb_anim.setChecked(s.animations)
+        card.body.addWidget(
+            self._row("动画", "关掉后按钮和分段选择器瞬时切换，省一点 CPU。", self.cb_anim)
+        )
+
+        self.sp_font = QSpinBox()
+        self.sp_font.setRange(9, 16)
+        self.sp_font.setValue(s.terminal_font)
+        self.sp_font.setFixedWidth(90)
+        card.body.addWidget(self._row("终端字号", "终端里的等宽字体大小（9-16）。", self.sp_font))
+        self.add(card)
+
+        card2 = Card(spacing=8)
+        card2.body.addWidget(label("网络", "SectionTitle"))
+        self.ed_endpoint = QLineEdit(s.hf_endpoint)
+        self.ed_endpoint.setPlaceholderText("https://hf-mirror.com")
+        card2.body.addWidget(
+            self._row(
+                "HF 端点", "留空跟随「HuggingFace 镜像」开关；填了就覆盖。", self.ed_endpoint, 380
+            )
+        )
+        self.ed_proxy = QLineEdit(s.http_proxy)
+        self.ed_proxy.setPlaceholderText("http://127.0.0.1:7897")
+        card2.body.addWidget(
+            self._row(
+                "HTTP 代理", "注入所有子进程的 HTTP(S)_PROXY，留空则用系统代理。", self.ed_proxy, 380
+            )
+        )
+        self.add(card2)
+
+        card3 = Card(spacing=8)
+        card3.body.addWidget(label("维护", "SectionTitle"))
+        row3 = QHBoxLayout()
+        row3.setSpacing(10)
+        b_open = make_button("打开配置目录", "secondary", 32, "folder")
+        b_reset = make_button("重置界面设置", "danger", 32, "refresh")
+        row3.addWidget(b_open)
+        row3.addWidget(b_reset)
+        row3.addStretch(1)
+        b_open.clicked.connect(self.open_config)
+        b_reset.clicked.connect(self.reset)
+        card3.body.addLayout(row3)
+        card3.body.addWidget(label("配置保存在 app/settings.json；诊断信息可在设置页复制。", "muted"))
+        self.add(card3)
+
+    def _row(self, title: str, desc: str, control, width: int | None = None) -> QWidget:
+        from widgets import KeyValueRow
+
+        if isinstance(control, QHBoxLayout):
+            wrap = QWidget()
+            wrap.setLayout(control)
+            control = wrap
+        return KeyValueRow(title, desc, control, control_width=width)
+
+    def open_config(self):
+        from core import open_in_explorer
+
+        open_in_explorer(self.app.settings.PATH.parent)
+
+    def save(self):
+        s = self.app.settings
+        s.glass_intensity = self.sl_intensity.value() / 100
+        s.window_transparency = self.sl_alpha.value()
+        s.animations = self.cb_anim.isChecked()
+        s.terminal_font = self.sp_font.value()
+        s.hf_endpoint = self.ed_endpoint.text()
+        s.http_proxy = self.ed_proxy.text()
+        from core import set_env_options
+
+        set_env_options(s.hf_endpoint, s.http_proxy)
+        self.app.apply_theme(s.theme)
+        self.app.toast("高级设置已保存")
+
+    def reset(self):
+        s = self.app.settings
+        self.sl_intensity.setValue(100)
+        self.sl_alpha.setValue(12)
+        self.cb_anim.setChecked(True)
+        self.sp_font.setValue(11)
+        self.ed_endpoint.setText("")
+        self.ed_proxy.setText("")
+        s.hf_endpoint = ""
+        s.http_proxy = ""
+        self.save()
 
 
 # ---------------------------------------------------------------- 设置
