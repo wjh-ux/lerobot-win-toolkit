@@ -184,6 +184,49 @@ class StatTile(Card):
             self.sub_lb.setText(sub)
 
 
+class LinkRow(QFrame):
+    """一行可点击的外链：图标 + 标题 + 副标题 + 箭头。"""
+
+    clicked = Signal()
+
+    def __init__(self, icon_name: str, title: str, subtitle: str, parent=None):
+        super().__init__(parent)
+        self.setProperty("class", "card")
+        self.setProperty("clickable", "true")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setSpacing(12)
+
+        icon_box = QLabel()
+        icon_box.setFixedSize(30, 30)
+        icon_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_box.setStyleSheet("background: rgba(91,140,255,0.10); border-radius: 9px;")
+        icon_box.setPixmap(render_icon(icon_name, "#7EA5FF", 16))
+        lay.addWidget(icon_box)
+
+        col = QVBoxLayout()
+        col.setSpacing(1)
+        t = QLabel(title)
+        t.setStyleSheet("font-size: 13px; font-weight: 600;")
+        col.addWidget(t)
+        s = QLabel(subtitle)
+        s.setProperty("class", "muted")
+        s.setStyleSheet("font-size: 11px;")
+        col.addWidget(s)
+        lay.addLayout(col, 1)
+
+        chevron = QLabel()
+        chevron.setFixedSize(16, 16)
+        chevron.setPixmap(render_icon("chevron", "#7F8BA3", 16))
+        lay.addWidget(chevron)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+
 class ActionTile(Card):
     """可点击的大动作块：图标 + 标题 + 描述 + 右箭头。"""
 

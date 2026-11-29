@@ -59,7 +59,7 @@ def make_app_icon() -> QIcon:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, start_page: str = "overview"):
         super().__init__()
         self.settings = Settings()
         self.tokens = DARK if self.settings.theme == "dark" else LIGHT
@@ -78,6 +78,7 @@ class MainWindow(QMainWindow):
         self._build()
         self._wire()
         self.apply_theme(self.settings.theme)
+        self.navigate(start_page)
         self.refresh_env()
 
     # ------------------------------------------------------------ 结构
@@ -125,7 +126,7 @@ class MainWindow(QMainWindow):
         outer.addWidget(content, 1)
 
         self.setCentralWidget(root)
-        self.navigate("overview")
+        # 起始页由 main() 在构造后 navigate() 决定
 
     def _build_sidebar(self) -> QFrame:
         side = QFrame()
@@ -361,16 +362,19 @@ def main() -> int:
     app.setStyle("Fusion")
     app.setWindowIcon(make_app_icon())
 
-    win = MainWindow()
-    mode = None
+    win = None
+    mode = "overview"
+    theme = None
     for arg in sys.argv[1:]:
         if arg.startswith("--page="):
             mode = arg.split("=", 1)[1]
         elif arg.startswith("--theme="):
-            win.apply_theme(arg.split("=", 1)[1])
+            theme = arg.split("=", 1)[1]
+
+    win = MainWindow(start_page=mode)
+    if theme:
+        win.apply_theme(theme)
     win.show()
-    if mode:
-        win.navigate(mode)
     set_dark_title_bar(win, win.settings.theme == "dark")
     return app.exec()
 

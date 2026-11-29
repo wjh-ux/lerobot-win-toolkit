@@ -8,6 +8,8 @@
 
 ![设置（浅色主题）](screenshots/settings-light.png)
 
+![关于](screenshots/about.png)
+
 ## 启动
 
 ```bat

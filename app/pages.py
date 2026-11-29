@@ -6,8 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -25,11 +24,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import EnvInfo, extract_json_payload, lerobot_exe, open_in_explorer, ps_script
+from core import EnvInfo, extract_json_payload, lerobot_exe, open_in_explorer, open_url, ps_script
 from theme import render_icon
 from widgets import (
     ActionTile,
     Card,
+    LinkRow,
     PageHeader,
     ScrollPage,
     StatTile,
@@ -893,23 +893,52 @@ class AboutPage(ScrollPage):
         hero.body.addLayout(row)
         self.add(hero)
 
-        links = Card(spacing=10)
-        links.body.addWidget(label("链接与文档", "h2"))
-        for text, url in [
-            ("GitHub 仓库", "https://github.com/wjh-ux/lerobot-win-toolkit"),
-            ("LeRobot 官方文档", "https://huggingface.co/docs/lerobot"),
-            ("RK3588 部署指南", "https://github.com/wjh-ux/lerobot-win-toolkit/blob/main/docs/rk3588.md"),
+        self.add(label("链接与文档", "SectionTitle"))
+        for icon_name, title, subtitle, url in [
+            (
+                "layers",
+                "GitHub 仓库",
+                "github.com/wjh-ux/lerobot-win-toolkit",
+                "https://github.com/wjh-ux/lerobot-win-toolkit",
+            ),
+            (
+                "info",
+                "LeRobot 官方文档",
+                "huggingface.co/docs/lerobot",
+                "https://huggingface.co/docs/lerobot",
+            ),
+            (
+                "cpu",
+                "RK3588 部署指南",
+                "docs/rk3588.md · CPU / GPU / NPU",
+                "https://github.com/wjh-ux/lerobot-win-toolkit/blob/main/docs/rk3588.md",
+            ),
+            (
+                "terminal",
+                "PySide6 文档",
+                "doc.qt.io/qtforpython-6",
+                "https://doc.qt.io/qtforpython-6/",
+            ),
         ]:
-            b = make_button(text, "secondary", 34, "folder")
-            b.clicked.connect(lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
-            links.body.addWidget(b)
-        self.add(links)
+            link = LinkRow(icon_name, title, subtitle)
+            link.clicked.connect(lambda u=url: self._open(u))
+            self.add(link)
 
         info = Card(spacing=6)
         info.body.addWidget(label("版本", "h2"))
-        info.body.addWidget(label("GUI 0.1.0 · 2026-11 · 与 v1.6.1 之后的仓库配套", "body"))
+        info.body.addWidget(label("GUI 0.1.0 · 2026-11 · 与 v1.7.0 仓库配套", "body"))
         info.body.addWidget(
             label("提示：界面上的命令都会真实执行，训练/录制前先确认串口号和数据集名。", "muted")
         )
         self.add(info)
         self.col.addStretch(1)
+
+    def _open(self, url: str):
+        status = open_url(url)
+        if status == "copied":
+            self.app.toast("已复制链接：本程序以管理员运行，直接开浏览器会弹权限冲突")
+        elif status == "failed":
+            from widgets import copy_to_clipboard
+
+            copy_to_clipboard(url)
+            self.app.toast("打开失败，链接已复制到剪贴板")

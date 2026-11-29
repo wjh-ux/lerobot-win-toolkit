@@ -401,3 +401,44 @@ def open_in_explorer(path: Path):
                 subprocess.Popen(["xdg-open", str(path)])
     except Exception:
         pass
+
+
+def is_elevated() -> bool:
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def open_url(url: str) -> str:
+    """打开网页，返回 "opened" / "copied" / "failed"。
+
+    以管理员权限运行时不要直接拉起浏览器：系统里已有普通权限的 Edge/Chrome 时，
+    Windows 会弹「现有实例正在以提升的权限运行」的模态框（而且用 explorer.exe
+    中转在某些机器上会 0xc0000142）。这种情况把链接复制到剪贴板，让用户自己粘。
+    """
+    if os.name == "nt" and is_elevated():
+        try:
+            from PySide6.QtGui import QGuiApplication
+
+            QGuiApplication.clipboard().setText(url)
+            return "copied"
+        except Exception:
+            pass
+    try:
+        if os.name == "nt":
+            os.startfile(url)  # noqa: S606
+            return "opened"
+    except Exception:
+        pass
+    try:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        if QDesktopServices.openUrl(QUrl(url)):
+            return "opened"
+    except Exception:
+        pass
+    return "failed"
