@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QByteArray, QEvent, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap, QRadialGradient
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 # ---------------------------------------------------------------- 颜色令牌
 DARK = {
@@ -509,15 +509,37 @@ class AuroraRoot(QWidget):
         self.setObjectName("Root")
         self.tokens = tokens
         self._phase = 0.0
+        self._mouse = QPointF(0.5, 0.5)
+        self._offset = QPointF(0.0, 0.0)
         self._timer = QTimer(self)
         self._timer.setInterval(40)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)  # 全局鼠标位置，用来做视差
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if event.type() == QEvent.Type.MouseMove and self.tokens.get("aurora"):
+            try:
+                pos = self.mapFromGlobal(event.globalPosition().toPoint())
+                self._mouse = QPointF(
+                    min(1.0, max(0.0, pos.x() / max(1, self.width()))),
+                    min(1.0, max(0.0, pos.y() / max(1, self.height()))),
+                )
+            except Exception:
+                pass
+        return False
 
     def _tick(self):
         if not self.tokens.get("aurora"):
             return
         self._phase += 0.0045  # 一圈大约 55 秒，够慢
+        # 鼠标视差：光斑整体朝鼠标方向偏最多 ±12% 窗口，平滑跟随
+        target_x = (self._mouse.x() - 0.5) * 0.24 * self.width()
+        target_y = (self._mouse.y() - 0.5) * 0.24 * self.height()
+        self._offset.setX(self._offset.x() + (target_x - self._offset.x()) * 0.05)
+        self._offset.setY(self._offset.y() + (target_y - self._offset.y()) * 0.05)
         self.update()
 
     def set_tokens(self, tokens: dict):
@@ -540,12 +562,16 @@ class AuroraRoot(QWidget):
         for i, col in enumerate(t.get("aurora_blobs", [])):
             c = css_color(col)
             cx = rect.width() * (
-                0.5 + 0.40 * math.sin(self._phase * (0.9 + i * 0.21) + i * 2.0)
+                0.5 + 0.50 * math.sin(self._phase * (0.80 + i * 0.19) + i * 2.0)
             )
             cy = rect.height() * (
-                0.5 + 0.34 * math.cos(self._phase * (0.7 + i * 0.17) + i * 1.3)
+                0.5 + 0.42 * math.cos(self._phase * (0.62 + i * 0.15) + i * 1.3)
             )
-            radius = span * (0.42 + 0.05 * math.sin(self._phase * 0.8 + i))
+            # 不同光斑视差系数不同，鼠标移动时会有层次
+            parallax = 0.55 + 0.20 * i
+            cx += self._offset.x() * parallax
+            cy += self._offset.y() * parallax
+            radius = span * (0.62 + 0.09 * math.sin(self._phase * 0.7 + i))
             grad = QRadialGradient(QPointF(cx, cy), radius)
             grad.setColorAt(0.0, c)
             mid = QColor(c)
