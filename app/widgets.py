@@ -10,6 +10,7 @@ import time
 
 from PySide6.QtCore import (
     QEasingCurve,
+    Property,
     QPropertyAnimation,
     QRect,
     QRectF,
@@ -701,6 +702,191 @@ class InnerShadowFrame(QFrame):
         bottom.setColorAt(1.0, light)
         painter.fillRect(QRectF(0, self.height() - 7, self.width(), 7), bottom)
         painter.end()
+
+
+class _SegThumb(QWidget):
+    """分段选择器后面那块会滑动的玻璃。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        effect = QGraphicsDropShadowEffect(self)
+        effect.setBlurRadius(18)
+        effect.setOffset(0, 4)
+        effect.setColor(QColor(0, 0, 0, 70))
+        self.setGraphicsEffect(effect)
+
+    def paintEvent(self, event):  # noqa: N802
+        tokens = getattr(QApplication.instance(), "_dsh_tokens", None) or {}
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        radius = 12 if tokens.get("glass") else 7
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        painter.setClipPath(path)
+
+        grad = QLinearGradient(0, 0, 0, self.height())
+        if tokens.get("glass"):
+            grad.setColorAt(0.0, QColor(tokens.get("thumb_top", "#5B92FF")))
+            grad.setColorAt(1.0, QColor(tokens.get("thumb_bottom", "#2F6BFF")))
+        else:
+            base = QColor(tokens.get("accent", "#5B8CFF"))
+            grad.setColorAt(0.0, base.lighter(112))
+            grad.setColorAt(1.0, base)
+        painter.fillRect(self.rect(), grad)
+
+        # 内侧顶部阴影
+        inner = QLinearGradient(0, 0, 0, max(8, self.height() // 2))
+        dark = QColor(0, 0, 0, 40 if tokens.get("light") else 70)
+        inner.setColorAt(0.0, dark)
+        clear = QColor(dark)
+        clear.setAlpha(0)
+        inner.setColorAt(1.0, clear)
+        painter.fillRect(self.rect(), inner)
+
+        # 顶部高光
+        top = QLinearGradient(0, 0, 0, 9)
+        top.setColorAt(0.0, QColor(255, 255, 255, 95))
+        top.setColorAt(1.0, QColor(255, 255, 255, 0))
+        painter.fillRect(QRectF(0, 0, self.width(), 9), top)
+        painter.end()
+
+
+class SegmentedControl(InnerShadowFrame):
+    """iOS 风分段选择器：选中的玻璃块滑过去，而不是瞬间变色。
+
+    滑块不用子控件，而是在 paintEvent 里按 `_thumb_rect` 自绘——子控件移动
+    在带透明背景的玻璃容器里会留下残影，自绘没有这个问题。
+    """
+
+    def _get_thumb(self) -> QRect:
+        return self._thumb_rect
+
+    def _set_thumb(self, rect: QRect):
+        self._thumb_rect = QRect(rect)
+        self.update()
+
+    thumbRect = Property(QRect, _get_thumb, _set_thumb)
+
+    def __init__(self, labels, checked: int = 0, app=None, parent=None):
+        super().__init__(parent)
+        self.setProperty("class", "soft")
+        self.app = app
+        self.buttons: list[QPushButton] = []
+        self._thumb_rect = QRect(0, 0, 0, 0)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(3, 3, 3, 3)
+        lay.setSpacing(0)
+        for i, text in enumerate(labels):
+            btn = QPushButton(text, self)
+            btn.setCheckable(True)
+            btn.setAutoExclusive(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setFixedHeight(30)
+            btn.toggled.connect(lambda on, idx=i: self._on_toggle(idx, on))
+            lay.addWidget(btn, 1)
+            self.buttons.append(btn)
+
+        self._anim = QPropertyAnimation(self, b"thumbRect", self)
+        self._anim.setDuration(260)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._current = max(0, min(checked, len(self.buttons) - 1))
+        if self.buttons:
+            self.buttons[self._current].setChecked(True)
+        QTimer.singleShot(0, self.sync)
+
+    def _on_toggle(self, index: int, on: bool):
+        if on:
+            self._current = index
+            self._slide(True)
+            self._paint()
+
+    def _target(self) -> QRect:
+        btn = self.buttons[self._current]
+        return btn.geometry().adjusted(1, 1, -1, -1)
+
+    def _slide(self, animate: bool):
+        if not self.buttons:
+            return
+        target = self._target()
+        if animate and self._thumb_rect.width() > 0:
+            self._anim.stop()
+            self._anim.setStartValue(self._thumb_rect)
+            self._anim.setEndValue(target)
+            self._anim.start()
+        else:
+            self._thumb_rect = QRect(target)
+            self.update()
+
+    def _paint(self):
+        tokens = getattr(self.app, "tokens", {}) or {}
+        muted = tokens.get("muted", "#8B96AA")
+        for btn in self.buttons:
+            color = "#FFFFFF" if btn.isChecked() else muted
+            weight = "600" if btn.isChecked() else "400"
+            btn.setStyleSheet(
+                "QPushButton{background: transparent; border: none; padding: 0 16px;"
+                f"font-size: 12px; font-weight: {weight}; color: {color};}}"
+            )
+        self.update()
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        rect = QRectF(self._thumb_rect)
+        if rect.width() <= 0:
+            return
+        tokens = getattr(QApplication.instance(), "_dsh_tokens", None) or {}
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        radius = 12 if tokens.get("glass") else 7
+        r = rect.adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(r, radius, radius)
+        painter.setClipPath(path)
+
+        grad = QLinearGradient(0, r.top(), 0, r.bottom())
+        if tokens.get("glass"):
+            grad.setColorAt(0.0, QColor(tokens.get("thumb_top", "#5B92FF")))
+            grad.setColorAt(1.0, QColor(tokens.get("thumb_bottom", "#2F6BFF")))
+        else:
+            base = QColor(tokens.get("accent", "#5B8CFF"))
+            grad.setColorAt(0.0, base.lighter(112))
+            grad.setColorAt(1.0, base)
+        painter.fillRect(r, grad)
+
+        inner = QLinearGradient(0, r.top(), 0, r.top() + max(8, r.height() // 2))
+        dark = QColor(0, 0, 0, 40 if tokens.get("light") else 70)
+        inner.setColorAt(0.0, dark)
+        clear = QColor(dark)
+        clear.setAlpha(0)
+        inner.setColorAt(1.0, clear)
+        painter.fillRect(r, inner)
+
+        top = QLinearGradient(0, r.top(), 0, r.top() + 9)
+        top.setColorAt(0.0, QColor(255, 255, 255, 95))
+        top.setColorAt(1.0, QColor(255, 255, 255, 0))
+        painter.fillRect(QRectF(r.left(), r.top(), r.width(), 9), top)
+        painter.end()
+
+    def sync(self):
+        """主题切换/布局变化时调用：立刻归位，不做动画。"""
+        self._slide(False)
+        self._paint()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._slide(False)
+        QTimer.singleShot(0, self._slide_safe)
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        QTimer.singleShot(0, self.sync)
+
+    def _slide_safe(self):
+        # 布局刚激活时按钮 geometry 可能还是 0，等一拍再定位
+        self._slide(False)
 
 
 def make_button(text: str, cls: str = "secondary", height: int = 36, icon_name: str | None = None):

@@ -114,6 +114,8 @@ GLASS_DARK = {
     "nav_hover": "rgba(255, 255, 255, 0.12)",
     "nav_on": "rgba(124, 199, 255, 0.28)",
     "nav_on_border": "rgba(124, 199, 255, 0.45)",
+    "thumb_top": "#57ABFF",
+    "thumb_bottom": "#1E6ED0",
 }
 
 GLASS_LIGHT = {
@@ -168,6 +170,8 @@ GLASS_LIGHT = {
     "nav_hover": "rgba(255, 255, 255, 0.70)",
     "nav_on": "rgba(59, 124, 255, 0.20)",
     "nav_on_border": "rgba(59, 124, 255, 0.40)",
+    "thumb_top": "#6AA0FF",
+    "thumb_bottom": "#2F6BFF",
 }
 
 FONT = "'Microsoft YaHei UI', 'Segoe UI', 'PingFang SC', sans-serif"

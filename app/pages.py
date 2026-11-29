@@ -43,6 +43,7 @@ from widgets import (
     LinkRow,
     PageHeader,
     ScrollPage,
+    SegmentedControl,
     StatTile,
     StatusChip,
     StepBadge,
@@ -73,57 +74,14 @@ def split_args(text: str) -> list[str]:
 
 # ---------------------------------------------------------------- 概览
 def segmented(*labels: str, checked: int = 0, app=None):
-    """多段式选择器。
+    """iOS 风分段选择器：选中的玻璃块滑到新位置。
 
-    样式用内联（按当前主题 tokens 算），这样玻璃主题的渐变选中态一定生效；
-    换主题时调用按钮上挂的 `_seg_paint()` 重刷即可。
+    返回 (按钮..., 控件)，按钮的 `_seg_paint` 挂在控件上，用于换主题后重刷。
     """
-    box = InnerShadowFrame()
-    box.setProperty("class", "soft")
-    lay = QHBoxLayout(box)
-    lay.setContentsMargins(3, 3, 3, 3)
-    lay.setSpacing(2)
-    buttons = [BouncyButton(t) for t in labels]
-
-    def paint():
-        tokens = getattr(app, "tokens", {}) or {}
-        if tokens.get("glass"):
-            on = (
-                f"background: {tokens['seg_on']}; border: 1px solid {tokens['btn_border']};"
-                f"border-top: 1px solid {tokens['btn_top']}; color: #FFFFFF;"
-                "border-radius: 9px; padding: 0 16px; font-size: 12px; font-weight: 600;"
-            )
-            off = (
-                "background: transparent; border: 1px solid transparent;"
-                f"color: {tokens['muted']}; border-radius: 9px; padding: 0 16px;"
-                "font-size: 12px;"
-            )
-        else:
-            accent = tokens.get("accent", "#5B8CFF")
-            muted = tokens.get("muted", "#8B96AA")
-            on = (
-                f"background: {accent}; border: none; color: #FFFFFF; border-radius: 7px;"
-                "padding: 0 16px; font-size: 12px; font-weight: 600;"
-            )
-            off = (
-                f"background: transparent; border: none; color: {muted}; border-radius: 7px;"
-                "padding: 0 16px; font-size: 12px;"
-            )
-        for b in buttons:
-            b.setStyleSheet(on if b.isChecked() else off)
-
-    for btn in buttons:
-        btn.setProperty("class", "seg")
-        btn.setCheckable(True)
-        btn.setAutoExclusive(True)
-        btn.setFixedHeight(30)
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.toggled.connect(lambda _=False: paint())
-        btn._seg_paint = paint  # type: ignore[attr-defined]
-        lay.addWidget(btn)
-    buttons[max(0, min(checked, len(buttons) - 1))].setChecked(True)
-    paint()
-    return (*buttons, box)
+    ctrl = SegmentedControl(labels, checked=checked, app=app)
+    for btn in ctrl.buttons:
+        btn._seg_paint = ctrl.sync  # type: ignore[attr-defined]
+    return (*ctrl.buttons, ctrl)
 
 
 class OverviewPage(ScrollPage):

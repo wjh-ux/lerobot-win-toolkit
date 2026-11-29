@@ -40,3 +40,5 @@ app/click.log
 
 app/term.log
 app/dbg.log
+
+app/seg.log
