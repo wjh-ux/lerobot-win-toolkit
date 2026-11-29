@@ -199,6 +199,7 @@ Get-ChildItem .\*.ps1 | Unblock-File
 |---|---|---|
 | `lerobot.bat` | **双击入口**。CMD 转接 PowerShell，参数透传 | 2 KB |
 | `lerobot-gui.bat` | **图形界面入口**。双击打开 Qt 窗口（首次自动装 PySide6） | 1 KB |
+| `open-url.cmd` | 用默认浏览器打开链接：`open-url.cmd "https://..."`（GUI 也走它） | 1 KB |
 | `app/` | PySide6 桌面应用源码：`main.py` / `pages.py` / `widgets.py` / `theme.py` / `core.py` | — |
 | `lerobot-menu.ps1` | **真正的入口**。19 项菜单 + 高级选项 + 自由终端 | 39 KB |
 | `install-lerobot.ps1` | 安装环境，9 个步骤带进度条 | 45 KB |

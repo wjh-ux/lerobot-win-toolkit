@@ -24,7 +24,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import EnvInfo, extract_json_payload, lerobot_exe, open_in_explorer, open_url, ps_script
+from core import (
+    EnvInfo,
+    activate_browser,
+    extract_json_payload,
+    lerobot_exe,
+    open_in_explorer,
+    open_url,
+    ps_script,
+)
 from theme import render_icon
 from widgets import (
     ActionTile,
@@ -949,13 +957,19 @@ class AboutPage(ScrollPage):
     def _open(self, url: str):
         from widgets import copy_to_clipboard
 
+        # 先复制：不管浏览器开没开、是不是被最小化，用户手上都有一条可用的链接
+        copy_to_clipboard(url)
         if self.app.settings.link_mode == "copy":
-            copy_to_clipboard(url)
             self.app.toast("链接已复制，粘贴到浏览器打开")
             return
         status = open_url(url)
         if status == "copied":
             self.app.toast("已复制链接：本程序以管理员运行，直接开浏览器会弹权限冲突")
-        elif status == "failed":
-            copy_to_clipboard(url)
+        elif status == "opened":
+            from PySide6.QtCore import QTimer
+
+            # 浏览器可能只是后台开了个标签，1.2 秒后把它拉到前台
+            QTimer.singleShot(1200, activate_browser)
+            self.app.toast("已发送到浏览器；没看到就去任务栏找，链接也已复制")
+        else:
             self.app.toast("打开失败，链接已复制到剪贴板")

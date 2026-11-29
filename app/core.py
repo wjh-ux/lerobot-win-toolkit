@@ -401,6 +401,44 @@ class ProbeThread(QThread):
             self.done.emit(EnvInfo(name=self.name))
 
 
+def activate_browser() -> bool:
+    """把已打开的 Chrome/Edge 窗口还原到前台。
+
+    很多机器上浏览器是「已运行但最小化」：点链接时 URL 只是新开一个后台标签，
+    用户看不到任何变化，就以为「点不开」。打开后主动把浏览器窗口拉到前面。
+    """
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        found: list[int] = []
+        proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def callback(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            name = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, name, 256)
+            if name.value in ("Chrome_WidgetWin_1", "MozillaWindowClass", "ApplicationFrameWindow"):
+                title = ctypes.create_unicode_buffer(512)
+                user32.GetWindowTextW(hwnd, title, 512)
+                if title.value.strip():
+                    found.append(int(hwnd))
+            return True
+
+        user32.EnumWindows(proto(callback), 0)
+        for hwnd in found:
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def open_in_explorer(path: Path):
     try:
         if path.exists():
@@ -424,9 +462,9 @@ def is_elevated() -> bool:
 def open_url(url: str) -> str:
     """打开网页，返回 "opened" / "copied" / "failed"。
 
-    以管理员权限运行时不要直接拉起浏览器：系统里已有普通权限的 Edge/Chrome 时，
-    Windows 会弹「现有实例正在以提升的权限运行」的模态框（而且用 explorer.exe
-    中转在某些机器上会 0xc0000142）。这种情况把链接复制到剪贴板，让用户自己粘。
+    优先用 `cmd /c start`：它和 os.startfile 都走 ShellExecute，但在
+    「浏览器已运行 / 最小化」的机器上，start 更稳，能看到窗口被拉起来。
+    还可以用仓库根目录的 open-url.cmd 手动打开。
     """
     if os.name == "nt" and is_elevated():
         try:
@@ -436,12 +474,34 @@ def open_url(url: str) -> str:
             return "copied"
         except Exception:
             pass
-    try:
-        if os.name == "nt":
+
+    if os.name == "nt":
+        try:
+            subprocess.Popen(
+                ["cmd", "/c", "start", "", url],
+                creationflags=CREATE_NO_WINDOW,
+            )
+            return "opened"
+        except Exception:
+            pass
+
+        script = Path(__file__).resolve().parent.parent / "open-url.cmd"
+        if script.exists():
+            try:
+                subprocess.Popen(
+                    ["cmd", "/c", str(script), url],
+                    creationflags=CREATE_NO_WINDOW,
+                )
+                return "opened"
+            except Exception:
+                pass
+
+        try:
             os.startfile(url)  # noqa: S606
             return "opened"
-    except Exception:
-        pass
+        except Exception:
+            pass
+
     try:
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
