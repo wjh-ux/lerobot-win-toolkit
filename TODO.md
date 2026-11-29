@@ -141,7 +141,25 @@ LeRobot 的硬依赖是 Python ≥3.12 + PyTorch。OpenWrt 环境下：
 - [ ] 验证 gstreamer `mpph264enc` 在该镜像里可用（不同 Firefly 镜像插件差异大）
 - [ ] 确认 2 GB 版跑 OpenCV 720p 单路的实际帧率
 
-## 7. 其它待办
+## 7. Windows 图形界面（新增，已在本机跑通）
+
+`app/` 是 PySide6（Qt 6）写的桌面应用，`lerobot-gui.bat` 双击启动。
+
+已实测：
+
+- [x] 启动、七个页面切换、深/浅主题切换并持久化（`app/settings.json`）
+- [x] 软件自检真实调用 `test-lerobot.ps1 -Json`，结果填表（无环境时正确显示 1 条 FAIL）
+- [x] 日志面板：实时输出、退出码、停止/清空/复制、`--page=` 直达
+- [x] 首次启动自动建 `app\.venv` + 装 PySide6 的启动器逻辑（`-Check` 通过）
+
+待办：
+
+- [ ] 在有完整 LeRobot 环境的机器上跑一遍安装页（进度条跟「第 n/9 步」）与机械臂四步
+- [ ] 交互式命令（`lerobot-find-port`）的输入框在真实提示下验证
+- [ ] 训练页参数默认值与实际命令对齐（现在给的是示例值）
+- [ ] 打包成单文件 exe（PyInstaller）还没做
+
+## 8. 其它待办
 
 - [ ] `--rknn 2.5.0` 分支只在 dry-run 里走过，真板要确认 2.5.0 的
       `rknn-toolkit-lite2` + `librknnrt.so` 与 2.3.2 互换时不会残留旧 .so

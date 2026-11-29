@@ -1,0 +1,2 @@
+# GUI 运行时依赖（与 LeRobot 环境无关，单独一个 venv）
+PySide6>=6.6,<7

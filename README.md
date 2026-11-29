@@ -41,6 +41,29 @@ lerobot.bat hw         硬件检查（等价于 w）
 > `lerobot.bat` 只是把 CMD 转接到 PowerShell，参数原样透传，并且只在**双击**时
 > 结束时停住窗口（在 CMD 里调用会自动退出，不会卡住）。
 
+### Windows 图形界面：双击 `lerobot-gui.bat`
+
+不想记命令？`app/` 里是一个 **PySide6（Qt 6）** 桌面应用：概览、安装、自检、机械臂、
+数据与训练、设置七个页面，底部是实时日志（停止 / 清空 / 复制 / 输入交互）。
+
+第一次双击会自动创建 `app\.venv` 并安装 PySide6（阿里云 → 清华 → 官方逐个降级），
+之后秒开。**前提是系统里有一个 Python 3.10+**（python.org 安装包或 `py` 启动器均可）。
+界面只负责表单和展示，安装/自检/标定/录制仍然调仓库里同一批 `.ps1`
+和 `lerobot-*.exe`，没有另写一套逻辑。
+
+```
+概览     环境 / Python / PyTorch / 串口 四张状态卡 + 六个快捷入口
+安装     环境名、Python、Extras、目录、HF 镜像、DryRun，进度跟「第 n/9 步」走
+自检     test-lerobot.ps1 -Json 解析成表格，PASS/WARN/FAIL 计数
+机械臂   找串口 → 设 ID → 标定 → 相机检测
+数据     遥操作 / 录制 / 回放 / 训练 / 推理，参数可直接改
+设置     主题（深色/浅色）、环境名、仓库目录、HF 镜像、诊断信息
+```
+
+![图形界面](app/screenshots/overview.png)
+
+细节见 **[app/README.md](app/README.md)**。
+
 ### Linux：跑 `lerobot-menu.sh`
 
 ```bash
@@ -175,6 +198,8 @@ Get-ChildItem .\*.ps1 | Unblock-File
 | 文件 | 作用 | 大小 |
 |---|---|---|
 | `lerobot.bat` | **双击入口**。CMD 转接 PowerShell，参数透传 | 2 KB |
+| `lerobot-gui.bat` | **图形界面入口**。双击打开 Qt 窗口（首次自动装 PySide6） | 1 KB |
+| `app/` | PySide6 桌面应用源码：`main.py` / `pages.py` / `widgets.py` / `theme.py` / `core.py` | — |
 | `lerobot-menu.ps1` | **真正的入口**。19 项菜单 + 高级选项 + 自由终端 | 39 KB |
 | `install-lerobot.ps1` | 安装环境，9 个步骤带进度条 | 45 KB |
 | `test-lerobot.ps1` | 自检，软件 8 项 + 硬件 3 项 | 19 KB |

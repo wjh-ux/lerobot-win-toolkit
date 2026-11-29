@@ -22,3 +22,12 @@ desktop.ini
 *.env
 .env*
 secrets.*
+
+# GUI 本地状态
+app/settings.json
+app/gui-trace.log
+
+# GUI 自己的 venv（由 run-gui.ps1 创建）
+app/.venv/
+app/settings.json
+app/gui-trace.log
