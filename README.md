@@ -688,6 +688,9 @@ Linux 侧另外两条：
   GPU 只用于 OpenCV OpenCL 预处理；网络推理走 NPU。
 - **NPU 不是"装上就加速"**：LeRobot 的策略要先 `export_onnx.py` 导出、再在 x86 上
   `onnx2rknn.py` 转换，板子才能跑。PyTorch 不会自动落到 NPU 上。
+- **导出链路验证到哪一步**：`export_onnx.py` 用 lerobot 0.6.2 + torch 2.11 的随机权重 ACT
+  实跑通过（ONNX 43 MB、输出 `[1,10,6]`、onnxruntime 与 torch 误差 4.2e-7）；
+  RKNN 转换与 NPU 推理还没在真硬件上跑过。
 - **没在真板上跑完整安装**：apt/conda/pip/RKNN 逻辑按 Rockchip 与正点原子文档写，
   x86 上做过 dry-run 与语法检查；真板实测表在 `docs/rk3588.md` 第 6 节（待填）。
 - **i8 量化没自动化**：多输入模型（state + 多相机）的校准数据 RKNN 不直接支持，

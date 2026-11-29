@@ -98,7 +98,9 @@ LeRobot 的硬依赖是 Python ≥3.12 + PyTorch。OpenWrt 环境下：
 |---|---|
 | 安装脚本 `install-lerobot-rk3588.sh` | ✅ 语法检查 + x86 Git Bash 下 `--dry-run` 全流程走通（含 aarch64 镜像、conda、torch 钉版本、NPU 分支）；❌ 未在 aarch64 真板跑 |
 | 三引擎自检 `rk3588-check.sh` | ✅ `--simulate` / `--json` / `--cpu-only` 等分支验过；❌ 真板的 torch GFLOPS、OpenCL 加速比、NPU 时延未采 |
-| NPU 工具链 `rk3588/*.py` | ✅ 三个工具通过 `py_compile`、参数解析、侧车数据结构单测；❌ 没有在真 NPU 上跑过 `.rknn` |
+| `rk3588/export_onnx.py` | ✅ 用 **lerobot 0.6.2 + torch 2.11.0** 建了一个随机权重的 ACT（96×96 单相机、chunk 10），导出通过：ONNX 43.3 MB、输出 `[1,10,6]`、onnxruntime 与 torch 最大误差 4.2e-7；`--out`/侧车/统计量缺失分支都走过 |
+| `rk3588/onnx2rknn.py` | ✅ `--analyze` 在真实 ACT 图上验过（24 种算子 / 481 节点，输入顺序 `state, image_0` 正确）；i8 多输入守卫、rknn 缺失提示都验过；❌ 没真正 build 过 .rknn |
+| `rk3588/rknn_bench.py` | ✅ 用假 rknnlite（返回固定输出）跑通单核 / `--threads 3` / `--image` / `--input-shape` / `--json`；❌ 没在真 NPU 上跑 |
 | 菜单集成 | ✅ 非 RK3588 平台菜单与原来一致（回归验证）；✅ `LEROBOT_FORCE_RK3588=1` 下 RK3588 菜单与 NPU 子菜单渲染正常 |
 | 文档 `docs/rk3588.md` | ✅ 已写（含三引擎分工、版本对齐、故障排查、待填实测表） |
 

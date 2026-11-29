@@ -120,6 +120,19 @@ def main() -> int:
         if not side.get("normalized_inputs", False):
             log("警告：侧车里 normalized_inputs=false，板端要自己补归一化，否则动作会偏")
 
+    model, ins, outs = onnx_io(args.onnx)
+    log(f"输入 {len(ins)} 个：" + ", ".join(f"{n}{d}" for n, d in ins))
+    log(f"输出 {len(outs)} 个：" + ", ".join(f"{n}{d}" for n, d in outs))
+
+    # 先做参数合法性检查，再 import rknn：装不装转换器都能得到有用的报错
+    if args.quantize == "i8" and len(ins) > 1:
+        die(
+            "i8 量化需要每路输入都配校准数据，rknn-toolkit2 的 dataset 机制只覆盖单图像输入。\n"
+            "ACT 这类 state+image 多输入模型请用 fp16（默认），或自己在 RKNN 里做分层量化。"
+        )
+    if args.quantize == "i8" and not args.calib_dir:
+        die("i8 量化必须给 --calib-dir（几十张与推理场景一致的图片）")
+
     try:
         from rknn.api import RKNN
     except ImportError:
@@ -132,18 +145,6 @@ def main() -> int:
             "          pip install rknn-toolkit2==2.3.2   （2.3+ 有 aarch64 轮子，慢且吃内存，未验证）\n"
             "板子的 LeRobot 环境里只装 rknn-toolkit-lite2（只能推理，不能转换）"
         )
-
-    model, ins, outs = onnx_io(args.onnx)
-    log(f"输入 {len(ins)} 个：" + ", ".join(f"{n}{d}" for n, d in ins))
-    log(f"输出 {len(outs)} 个：" + ", ".join(f"{n}{d}" for n, d in outs))
-
-    if args.quantize == "i8" and len(ins) > 1:
-        die(
-            "i8 量化需要每路输入都配校准数据，rknn-toolkit2 的 dataset 机制只覆盖单图像输入。\n"
-            "ACT 这类 state+image 多输入模型请用 fp16（默认），或自己在 RKNN 里做分层量化。"
-        )
-    if args.quantize == "i8" and not args.calib_dir:
-        die("i8 量化必须给 --calib-dir（几十张与推理场景一致的图片）")
 
     rknn = RKNN(verbose=args.verbose)
     # 输入已是归一化的 float，mean=0/std=1；归一化在板端 Python 里做，
