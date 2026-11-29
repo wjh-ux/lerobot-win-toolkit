@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 from core import EnvInfo, ProbeThread, Runner, Settings, child_env
 from pages import AboutPage, ArmPage, CheckPage, DataPage, InstallPage, OverviewPage, SettingsPage
 from terminal import TerminalPage
-from theme import DARK, LIGHT, apply_theme as theme_apply, set_dark_title_bar
+from theme import DARK, GLASS, LIGHT, apply_theme as theme_apply, set_dark_title_bar
 from widgets import BrandMark, LogPanel, NavItem, StatusChip, copy_to_clipboard, label, make_button
 
 
@@ -83,7 +83,9 @@ class MainWindow(QMainWindow):
     def __init__(self, start_page: str = "overview"):
         super().__init__()
         self.settings = Settings()
-        self.tokens = DARK if self.settings.theme == "dark" else LIGHT
+        self.tokens = {"dark": DARK, "light": LIGHT, "glass": GLASS}.get(
+            self.settings.theme, DARK
+        )
         self.env = EnvInfo(name=self.settings.env_name)
         self.runner = Runner(self)
         self._on_line = None
@@ -262,8 +264,10 @@ class MainWindow(QMainWindow):
         for page in getattr(self, "pages", []):
             if hasattr(page, "apply_tokens"):
                 page.apply_tokens(self.tokens)
+            if hasattr(page, "on_theme"):
+                page.on_theme(mode)
         if not initial:
-            set_dark_title_bar(self, mode == "dark")
+            set_dark_title_bar(self, mode in ("dark", "glass"))
 
     # ------------------------------------------------------------ 环境
     def refresh_env(self):
@@ -408,7 +412,7 @@ def main() -> int:
     if theme:
         win.apply_theme(theme)
     win.show()
-    set_dark_title_bar(win, win.settings.theme == "dark")
+    set_dark_title_bar(win, win.settings.theme in ("dark", "glass"))
     return app.exec()
 
 

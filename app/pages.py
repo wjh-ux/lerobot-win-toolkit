@@ -770,6 +770,13 @@ class DataPage(ScrollPage):
 class SettingsPage(ScrollPage):
     key = "settings"
 
+    def on_theme(self, mode: str):
+        """外部（--theme 参数/保存后）切换主题时，让三段按钮跟着走。"""
+        mapping = {"dark": self.btn_dark, "light": self.btn_light, "glass": self.btn_glass}
+        btn = mapping.get(mode)
+        if btn is not None and not btn.isChecked():
+            btn.setChecked(True)
+
     def __init__(self, app):
         super().__init__()
         self.app = app
@@ -800,11 +807,18 @@ class SettingsPage(ScrollPage):
             self._row("仓库目录", "install-lerobot.ps1 等脚本所在目录。", repo_row, 380)
         )
 
-        self.btn_dark, self.btn_light, theme_box = segmented(
-            "深色", "浅色", checked=0 if s.theme == "dark" else 1
+        theme_modes = ["dark", "light", "glass"]
+        theme_index = theme_modes.index(s.theme) if s.theme in theme_modes else 0
+        self.btn_dark, self.btn_light, self.btn_glass, theme_box = segmented(
+            "深色", "浅色", "液态玻璃", checked=theme_index
         )
         card.body.addWidget(
-            self._row("主题", "深色适合长时间干活，浅色适合演示。", theme_box, 200)
+            self._row(
+                "主题",
+                "深色适合长时间干活，浅色适合演示，液态玻璃是半透明磨砂风格。",
+                theme_box,
+                260,
+            )
         )
 
         self.mirror_cb = QCheckBox("使用 hf-mirror.com")
@@ -863,7 +877,12 @@ class SettingsPage(ScrollPage):
         s = self.app.settings
         s.env_name = self.env_edit.text().strip() or "lerobot"
         s.repo_dir = Path(self.repo_edit.text().strip() or s.repo_dir)
-        s.theme = "dark" if self.btn_dark.isChecked() else "light"
+        if self.btn_glass.isChecked():
+            s.theme = "glass"
+        elif self.btn_light.isChecked():
+            s.theme = "light"
+        else:
+            s.theme = "dark"
         s.hf_mirror = self.mirror_cb.isChecked()
         s.link_mode = (
             "inapp"

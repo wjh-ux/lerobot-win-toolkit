@@ -59,12 +59,57 @@ LIGHT = {
     "shadow": "rgba(15, 30, 60, 0.10)",
 }
 
+GLASS = {
+    "bg": "#0B1224",
+    "sidebar": "rgba(12, 18, 32, 0.55)",
+    "surface": "rgba(255, 255, 255, 0.07)",
+    "surface_2": "rgba(255, 255, 255, 0.05)",
+    "surface_hover": "rgba(255, 255, 255, 0.12)",
+    "border": "rgba(255, 255, 255, 0.16)",
+    "border_soft": "rgba(255, 255, 255, 0.10)",
+    "text": "#ECF3FF",
+    "text_dim": "#C3D0E6",
+    "muted": "#8FA0BD",
+    "accent": "#7CC7FF",
+    "accent_hover": "#9BD8FF",
+    "accent_soft": "rgba(124, 199, 255, 0.16)",
+    "violet": "#B79CFF",
+    "success": "#5BE7B0",
+    "warn": "#FFCF6B",
+    "danger": "#FF8A8A",
+    "log_bg": "rgba(6, 10, 18, 0.72)",
+    "log_text": "#DCE6F7",
+    "input_bg": "rgba(255, 255, 255, 0.06)",
+    "shadow": "rgba(0, 0, 0, 0.55)",
+    "glass": True,
+}
+
 FONT = "'Microsoft YaHei UI', 'Segoe UI', 'PingFang SC', sans-serif"
 MONO = "'Cascadia Mono', 'Consolas', 'JetBrains Mono', monospace"
 
 
 def qss(tokens: dict) -> str:
     t = tokens
+    glass = bool(t.get("glass"))
+    root_bg = (
+        "qlineargradient(x1:0, y1:0, x2:1, y2:1,"
+        " stop:0 #0A1024, stop:0.45 #121A33, stop:1 #1D1538)"
+        if glass
+        else t["bg"]
+    )
+    content_bg = "transparent" if glass else t["bg"]
+    card_bg = (
+        "qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        " stop:0 rgba(255,255,255,0.13), stop:1 rgba(255,255,255,0.05))"
+        if glass
+        else t["surface"]
+    )
+    card_border = "rgba(255, 255, 255, 0.18)" if glass else t["border"]
+    card_radius = 18 if glass else 14
+    soft_bg = "rgba(255, 255, 255, 0.06)" if glass else t["surface_2"]
+    soft_border = "rgba(255, 255, 255, 0.10)" if glass else t["border_soft"]
+    soft_radius = 14 if glass else 12
+    sidebar_bg = "rgba(10, 16, 28, 0.50)" if glass else t["sidebar"]
     return f"""
 * {{
     font-family: {FONT};
@@ -74,9 +119,9 @@ QWidget {{
     color: {t['text']};
     font-size: 13px;
 }}
-#Root {{ background: {t['bg']}; }}
-#Sidebar {{ background: {t['sidebar']}; border-right: 1px solid {t['border']}; }}
-#Content {{ background: {t['bg']}; }}
+#Root {{ background: {root_bg}; }}
+#Sidebar {{ background: {sidebar_bg}; border-right: 1px solid {t['border']}; }}
+#Content {{ background: {content_bg}; }}
 #BrandMark {{ border-radius: 11px; }}
 #BrandTitle {{ font-size: 15px; font-weight: 600; color: {t['text']}; }}
 #BrandSub {{ font-size: 11px; color: {t['muted']}; }}
@@ -88,18 +133,18 @@ QWidget {{
 #Mono {{ font-family: {MONO}; }}
 
 QFrame[class="card"] {{
-    background: {t['surface']};
-    border: 1px solid {t['border']};
-    border-radius: 14px;
+    background: {card_bg};
+    border: 1px solid {card_border};
+    border-radius: {card_radius}px;
 }}
 QFrame[class="card"][clickable="true"]:hover {{
     border: 1px solid {t['accent']};
     background: {t['surface_hover']};
 }}
 QFrame[class="soft"] {{
-    background: {t['surface_2']};
-    border: 1px solid {t['border_soft']};
-    border-radius: 12px;
+    background: {soft_bg};
+    border: 1px solid {soft_border};
+    border-radius: {soft_radius}px;
 }}
 QFrame[class="divider"] {{ background: {t['border']}; max-height: 1px; border: none; }}
 
@@ -351,7 +396,7 @@ def icon(name: str, color: str, size: int = 20) -> QIcon:
 
 
 def apply_theme(app, mode: str) -> dict:
-    tokens = DARK if mode == "dark" else LIGHT
+    tokens = {"dark": DARK, "light": LIGHT, "glass": GLASS}.get(mode, DARK)
     app.setStyleSheet(qss(tokens))
     return tokens
 
