@@ -258,6 +258,10 @@ class MainWindow(QMainWindow):
         if hasattr(self, "nav_items"):
             for item in self.nav_items.values():
                 item.refresh_icon()
+        # 终端页的按钮/输入框是内联样式，换主题后要重新刷一遍
+        for page in getattr(self, "pages", []):
+            if hasattr(page, "apply_tokens"):
+                page.apply_tokens(self.tokens)
         if not initial:
             set_dark_title_bar(self, mode == "dark")
 

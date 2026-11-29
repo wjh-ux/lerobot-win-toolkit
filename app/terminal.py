@@ -415,21 +415,16 @@ class TerminalPage(QWidget):
     def __init__(self, app):
         super().__init__()
         self.app = app
-        self.setStyleSheet("background: #0B0F16;")
+        self.setObjectName("terminalPage")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 14, 18, 14)
         outer.setSpacing(10)
 
         bar = QHBoxLayout()
         bar.setSpacing(8)
-        title = QLabel("终端")
-        title.setStyleSheet("color: #E8EDF7; font-size: 18px; font-weight: 600;")
-        bar.addWidget(title)
+        self.title = QLabel("终端")
+        bar.addWidget(self.title)
         self.chip = QLabel("未启动")
-        self.chip.setStyleSheet(
-            "color: #8B96AA; background: rgba(138,150,172,0.10); border-radius: 9px;"
-            "padding: 3px 10px; font-size: 11px;"
-        )
         bar.addWidget(self.chip)
         bar.addStretch(1)
 
@@ -438,12 +433,10 @@ class TerminalPage(QWidget):
         btn_paste = QPushButton("粘贴")
         btn_selcopy = QPushButton("复制选中")
         btn_copy = QPushButton("复制全部")
-        for b in (btn_restart, btn_clear, btn_paste, btn_selcopy, btn_copy):
+        self.toolbar_buttons = [btn_restart, btn_clear, btn_paste, btn_selcopy, btn_copy]
+        for b in self.toolbar_buttons:
             b.setFixedHeight(30)
-            b.setStyleSheet(
-                "QPushButton{background:#141924;border:1px solid #232C3D;color:#C9D3E3;"
-                "border-radius:7px;padding:0 12px;}QPushButton:hover{border-color:#5B8CFF;}"
-            )
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
             bar.addWidget(b)
         outer.addLayout(bar)
 
@@ -454,20 +447,11 @@ class TerminalPage(QWidget):
         self.input = QLineEdit()
         self.input.setPlaceholderText("在这里输入命令，回车发送（也可以直接点上方终端区域用键盘）")
         self.input.setMinimumHeight(34)
-        self.input.setStyleSheet(
-            "QLineEdit{background:#141924;border:1px solid #232C3D;color:#E8EDF7;"
-            "border-radius:7px;padding:0 10px;font-family:'Cascadia Mono','Consolas';}"
-            "QLineEdit:focus{border-color:#5B8CFF;}"
-        )
         self.input.returnPressed.connect(self.send_input)
         self.input.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.btn_send = QPushButton("发送")
         self.btn_send.setFixedHeight(34)
         self.btn_send.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_send.setStyleSheet(
-            "QPushButton{background:#5B8CFF;border:none;color:#FFFFFF;border-radius:7px;"
-            "padding:0 18px;font-weight:600;}QPushButton:hover{background:#6E9AFF;}"
-        )
         self.btn_send.clicked.connect(self.send_input)
         input_row = QHBoxLayout()
         input_row.setSpacing(8)
@@ -476,7 +460,6 @@ class TerminalPage(QWidget):
         outer.addLayout(input_row)
 
         self.hint = QLabel("")
-        self.hint.setStyleSheet("color: #7F8BA3; font-size: 11px;")
         outer.addWidget(self.hint)
 
         btn_restart.clicked.connect(self.start_session)
@@ -485,10 +468,49 @@ class TerminalPage(QWidget):
         btn_selcopy.clicked.connect(self.copy_selection)
         btn_copy.clicked.connect(self.copy_all)
 
+        self.tokens = getattr(self.app, "tokens", {}) or {}
+        self.apply_tokens(self.tokens)
         if not PTY_OK:
             self.hint.setText("缺少 pywinpty / pyte：pip install pywinpty pyte wcwidth")
         else:
             QTimer.singleShot(200, self.start_session)
+
+    # ---- 主题（终端画布始终深色，外围跟随深浅主题）
+    def apply_tokens(self, t: dict):
+        if not t:
+            return
+        self.tokens = t
+        self.setStyleSheet(f"QWidget#terminalPage{{background:{t['bg']};}}")
+        self.title.setStyleSheet(
+            f"color:{t['text']};font-size:18px;font-weight:600;background:transparent;"
+        )
+        self.hint.setStyleSheet(f"color:{t['muted']};font-size:11px;background:transparent;")
+        for b in self.toolbar_buttons:
+            b.setStyleSheet(
+                f"QPushButton{{background:{t['surface']};border:1px solid {t['border']};"
+                f"color:{t['text_dim']};border-radius:7px;padding:0 12px;}}"
+                f"QPushButton:hover{{border-color:{t['accent']};}}"
+            )
+        self.input.setStyleSheet(
+            f"QLineEdit{{background:{t['input_bg']};border:1px solid {t['border']};"
+            f"color:{t['text']};border-radius:7px;padding:0 10px;"
+            "font-family:'Cascadia Mono','Consolas';}"
+            f"QLineEdit:focus{{border-color:{t['accent']};}}"
+        )
+        self.btn_send.setStyleSheet(
+            f"QPushButton{{background:{t['accent']};border:none;color:#FFFFFF;"
+            "border-radius:7px;padding:0 18px;font-weight:600;}"
+            f"QPushButton:hover{{background:{t['accent_hover']};}}"
+        )
+        self._chip(bool(self.session._alive))
+
+    def _chip(self, alive: bool):
+        t = self.tokens
+        color = t.get("success") if alive else t.get("muted")
+        bg = t.get("surface")
+        self.chip.setStyleSheet(
+            f"color:{color};background:{bg};border-radius:9px;padding:3px 10px;font-size:11px;"
+        )
 
     # ---- 会话
     def _env(self) -> dict:
@@ -513,13 +535,11 @@ class TerminalPage(QWidget):
         except Exception as e:  # noqa: BLE001
             self.hint.setText(f"启动失败：{e}")
             self.chip.setText("启动失败")
+            self._chip(False)
             return
         self.view.attach()
         self.chip.setText("PowerShell 会话")
-        self.chip.setStyleSheet(
-            "color: #3DDC97; background: rgba(61,220,151,0.12); border-radius: 9px;"
-            "padding: 3px 10px; font-size: 11px;"
-        )
+        self._chip(True)
         self.hint.setText(
             "提示：输入框回车或点「发送」；终端里按住鼠标拖选文本，Ctrl+C 或右键复制"
         )
