@@ -67,10 +67,21 @@ if ($Check) {
 $main = Join-Path $here 'main.py'
 $pyw = Join-Path $venv 'Scripts\pythonw.exe'
 if (Test-Path -LiteralPath $pyw) {
-    # pythonw：不弹控制台，双击 bat 后窗口直接出现
-    $argList = @($main) + $RunArgs
+    # pythonw：不弹控制台，双击 bat 后窗口直接出现。
+    # 注意：$RunArgs 在没有剩余参数时是 $null，直接 @($main) + $RunArgs 会得到一个
+    # 含 $null 元素的数组，Start-Process -ArgumentList 会因此报参数验证失败。
+    $argList = @($main)
+    if ($null -ne $RunArgs) {
+        foreach ($a in $RunArgs) {
+            if ($null -ne $a -and "$a".Length -gt 0) { $argList += [string]$a }
+        }
+    }
     Start-Process -FilePath $pyw -ArgumentList $argList -WorkingDirectory $here
     exit 0
 }
-& $py $main @RunArgs
+if ($null -ne $RunArgs) {
+    & $py $main @RunArgs
+} else {
+    & $py $main
+}
 exit $LASTEXITCODE
