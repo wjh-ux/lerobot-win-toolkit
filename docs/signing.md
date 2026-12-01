@@ -143,3 +143,48 @@ Get-ChildItem -Recurse -File | Unblock-File
 
 > 结论：公开分发不必追求长期证书，按年续 + 每次都打时间戳即可；
 > 自己用可以生成一张 10 年自签名证书，省去反复安装。
+
+## SmartScreen 拦截 exe（Windows 已保护你的电脑）
+
+自签名证书不在微软的公共信任列表里，所以**全新电脑第一次双击 exe** 仍可能被
+SmartScreen 拦，这是 reputation（信誉）机制，不是签名格式错误。
+
+按顺序试：
+
+### 1. 解除「来自 Internet」标记
+
+```powershell
+cd <解压目录>
+Unblock-File .\LeRobotToolkit.exe
+Get-ChildItem -Recurse -File | Unblock-File
+```
+
+### 2. 证书装到两个位置
+
+不只是「受信任的根」，发布者证书要进「受信任的发布者」：
+
+```cmd
+certutil -addstore -user Root signing\lerobot-toolkit-selfsigned.cer
+certutil -addstore -user TrustedPublisher signing\lerobot-toolkit-selfsigned.cer
+```
+
+或者双击 cer → 安装证书 → 当前用户 →
+「将所有的证书放入下列存储」→ 分别选 **受信任的根证书颁发机构** 和 **受信任的发布者**。
+
+### 3. 绕过 ShellExecute 启动（最稳）
+
+SmartScreen 只在「资源管理器双击 / ShellExecute」时介入；
+在 PowerShell 里直接执行 exe 走的是 CreateProcess，不会被拦：
+
+```powershell
+.\LeRobotToolkit.exe
+```
+
+### 4. 仍然拦的话
+
+点「更多信息」→「仍要运行」（只对这一次有效）。
+
+### 5. 面向公众分发
+
+以上都只能解决自己/同事的机器。让陌生人第一次双击就不拦，只能买
+OV/EV 证书 + 积累下载信誉（EV 立即信任），见上面「两种证书」。
