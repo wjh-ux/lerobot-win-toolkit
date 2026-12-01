@@ -71,3 +71,43 @@ Get-AuthenticodeSignature .\app\run-gui.ps1 | Format-List Status, SignerCertific
 
 > 说明：仓库里的 `.ps1` 签名只保证「文件没被改过」，不改变证书信任链；
 > 换台没有装这张证书的电脑，SmartScreen 依旧会提示。
+
+## 常见问题：`.ps1` 仍然提示「未知发布者」
+
+截图里这种提示（「你要打开此文件吗？发布商：未知发布者」）通常不是签名失败，
+而是下面两件事之一：
+
+### 1. 这台电脑还没信任自签名证书
+
+签名是有了，但证书链到不了受信任根。任选一种安装：
+
+**方式 A（推荐，图形界面）**
+
+1. 双击 `signing\lerobot-toolkit-selfsigned.cer`；
+2. 点「安装证书」→ 存储位置选「当前用户」→ 下一步；
+3. 选「将所有的证书都放入下列存储」→ 浏览 → **受信任的根证书颁发机构** → 确定；
+4. 完成。
+
+**方式 B（命令行，不用点脚本）**
+
+```cmd
+certutil -addstore -user Root signing\lerobot-toolkit-selfsigned.cer
+```
+
+装好后重新右键查看 `run-gui.ps1` 属性 → 数字签名，发布者应显示
+`LeRobot Toolkit (wjh-ux)`。
+
+### 2. 文件还带着「来自 Internet」的标记（MOTW）
+
+从 zip 解压出来的文件会带 Mark-of-the-Web，Windows 即使签名有效也会问
+「你要打开此文件吗」。解除方法：
+
+```powershell
+cd <解压目录>
+Get-ChildItem -Recurse -File | Unblock-File
+```
+
+或者右键文件 → 属性 → 底部勾选「解除锁定」→ 确定。
+
+> 注意：`Get-ChildItem -Recurse | Unblock-File` 要在解压后的目录里执行，
+> 别在下载目录直接把 zip 本身当目标。
