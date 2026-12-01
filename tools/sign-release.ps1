@@ -33,6 +33,7 @@ param(
     [switch]$SelfSigned,
     [string]$Subject = "CN=LeRobot Toolkit (wjh-ux), O=wjh-ux, C=CN",
     [string]$CerPath = "",
+    [int]$Years = 3,
     [string]$TimestampUrl = "http://timestamp.digicert.com",
     [string]$Root = ""
 )
@@ -57,7 +58,7 @@ function Get-SigningCert {
             -CertStoreLocation Cert:\CurrentUser\My `
             -KeyUsage DigitalSignature `
             -KeyExportPolicy Exportable `
-            -NotAfter (Get-Date).AddYears(3)
+            -NotAfter (Get-Date).AddYears([Math]::Max(1, $Years))
         if ($CerPath) {
             $dir = Split-Path -Parent $CerPath
             if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
