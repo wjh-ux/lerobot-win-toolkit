@@ -1,44 +1,38 @@
-# 运行时产物
+# è¿è¡æ¶äº§ç©
 outputs/
 vm-reports/
 vm-upload/
 *.log
 *.tmp
-
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-
-# 编辑器 / 系统
+# ç¼è¾å¨ / ç³»ç»
 .vscode/
 .idea/
 Thumbs.db
 desktop.ini
 .DS_Store
-
-# 别把凭据传上来
+# å«æå­æ®ä¼ ä¸æ¥
 *.env
 .env*
 secrets.*
-
-# GUI ����״̬
+# GUI ±¾µØ×´Ì¬
 app/settings.json
 app/gui-trace.log
-
-# GUI �Լ��� venv���� run-gui.ps1 ������
+# GUI ×Ô¼ºµÄ venv£¨ÓÉ run-gui.ps1 ´´½¨£©
 app/.venv/
 app/settings.json
 app/gui-trace.log
-
-# �����ӵ�����ʱ����
+# ´ò¿ªÁ´½ÓµÄÔËÐÐÊ±²úÎï
 app/open-url.log
 app/_open_tmp.cmd
 app/dbg.log
 app/click.log
-
 app/term.log
 app/dbg.log
-
 app/seg.log
+dist/
+LeRobotToolkit.exe

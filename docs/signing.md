@@ -111,3 +111,22 @@ Get-ChildItem -Recurse -File | Unblock-File
 
 > 注意：`Get-ChildItem -Recurse | Unblock-File` 要在解压后的目录里执行，
 > 别在下载目录直接把 zip 本身当目标。
+
+## 启动器 exe（推荐）
+
+仓库根目录的 `LeRobotToolkit.exe` 是用 .NET Framework `csc.exe` 编出来的小启动器：
+
+- 有 `app\.venv` 时直接起 `pythonw app\main.py`（不闪控制台）；
+- 首次运行没有 venv 时，调用 `app\run-gui.ps1` 完成安装；
+- 参数透传，例如 `LeRobotToolkit.exe --page=settings`。
+
+重新编译 + 签名：
+
+```powershell
+.\tools\build-exe.ps1 -Thumbprint <证书指纹>
+# 没有证书时：
+.\tools\build-exe.ps1 -SelfSigned -CerPath .\signing\lerobot-toolkit-selfsigned.cer
+```
+
+和 `.bat` 的区别：`.exe` 是 PE 文件，**可以**做 Authenticode 签名；
+装好自签名证书后，双击 exe 不会再提示「未知发布者」。
