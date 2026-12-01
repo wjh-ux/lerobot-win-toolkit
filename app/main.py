@@ -249,7 +249,7 @@ class MainWindow(QMainWindow):
         ev.addWidget(btn_refresh)
         v.addWidget(env_card)
         v.addSpacing(8)
-        ver = QLabel("GUI 1.19.0")
+        ver = QLabel("GUI 1.19.1")
         ver.setProperty("class", "muted")
         ver.setStyleSheet("font-size: 10px;")
         v.addWidget(ver)
