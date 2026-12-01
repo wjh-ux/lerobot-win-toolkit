@@ -795,3 +795,24 @@ Linux 侧另外两条：
 ## License
 
 MIT，见 [LICENSE](LICENSE)。
+
+## 代码签名（SmartScreen 提示）
+
+双击 `.bat` 时 Windows 提示「无法验证发布者」，是因为文件没有受信任的
+Authenticode 签名，**不是程序有问题**。`.bat` 本身不支持签名，能签的是
+`.ps1` / `.exe` / `.msi`。
+
+仓库自带签名流程：
+
+```powershell
+# 自签名（本机有效，免费）
+.\tools\sign-release.ps1 -SelfSigned -CerPath .\signing\lerobot-toolkit-selfsigned.cer
+.\signing\trust-selfsigned.ps1      # 本机信任这张证书
+
+# 有正式证书（OV/EV）时
+.\tools\sign-release.ps1 -Thumbprint <证书指纹>
+```
+
+- 自签名证书：装到「受信任的根」后，本机不再提示；换台电脑仍会提示；
+- 正式 OV/EV 证书：所有人都不提示，EV 还能立刻建立 SmartScreen 信誉；
+- 详细说明见 [docs/signing.md](docs/signing.md)。
